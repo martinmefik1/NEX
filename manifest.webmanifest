@@ -2,13 +2,12 @@
   "id": "./",
   "name": "NEX — Мессенджер",
   "short_name": "NEX",
-  "description": "Независимый мессенджер — локальный прототип",
   "lang": "ru",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#10131c",
-  "theme_color": "#10131c",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
   "icons": [
     {
       "src": "icons/icon-192.png",

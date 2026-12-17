@@ -1,7 +1,4 @@
-// NEX local demo storage; replace with authenticated server adapter.
-const KEY='nex.demo.v1';
-const initial={profile:{name:'Пользователь NEX',username:'nex_user',theme:'dark'},chats:[{id:'saved',name:'Избранное',type:'saved',color:'#7769ff',unread:0,pinned:true,messages:[{id:'s1',text:'Здесь можно сохранять заметки и важные сообщения.',out:false,time:'12:00'}]},{id:'team',name:'Команда NEX',type:'group',color:'#368fae',unread:2,pinned:true,messages:[{id:'t1',text:'Добро пожаловать в NEX! Это демонстрационный чат.',out:false,time:'12:20'},{id:'t2',text:'Здесь появятся настоящие переписки после подключения сервера.',out:false,time:'12:21'}]},{id:'news',name:'NEX Новости',type:'channel',color:'#b65ec8',unread:1,messages:[{id:'n1',text:'NEX 0.1 — знакомство с новым интерфейсом.',out:false,time:'11:45'}]},{id:'alex',name:'Алекс',type:'personal',color:'#cf7b51',unread:0,messages:[{id:'a1',text:'Привет! Как тебе новый дизайн?',out:false,time:'10:30'},{id:'a2',text:'Выглядит отлично!',out:true,time:'10:32'}]},{id:'maria',name:'Мария',type:'personal',color:'#418d7d',unread:0,messages:[{id:'m1',text:'Тестовый диалог для знакомства с NEX.',out:false,time:'09:15'}]}]};
-export function load(){try{const x=JSON.parse(localStorage.getItem(KEY));if(x&&Array.isArray(x.chats)&&x.profile)return x}catch{}return structuredClone(initial)}
-export function save(state){try{localStorage.setItem(KEY,JSON.stringify(state));return true}catch{return false}}
-export function uid(){return globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2)}
-export function time(){return new Intl.DateTimeFormat('ru-RU',{hour:'2-digit',minute:'2-digit'}).format(new Date())}
+// Local display preferences only. No account or message data is stored.
+const KEY='nex.preferences.v2';
+export function load(){let p={theme:'light',muted:false};try{const old=JSON.parse(localStorage.getItem('nex.demo.v1')||'null');if(old?.profile?.theme==='dark')p.theme='dark';localStorage.removeItem('nex.demo.v1');const saved=JSON.parse(localStorage.getItem(KEY)||'null');if(saved){if(['light','dark','system'].includes(saved.theme))p.theme=saved.theme;p.muted=saved.muted===true}}catch{}return p}
+export function save(p){try{localStorage.setItem(KEY,JSON.stringify(p));return true}catch{return false}}

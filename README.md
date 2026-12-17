@@ -14,3 +14,6 @@
 
 ### Backend
 Supabase project NEX: authentication (email/password, PKCE), profiles, direct messages protected by RLS, Realtime with polling fallback. Set Authentication → URL Configuration Site URL and Redirect URLs to https://martinmefik1.github.io/NEX/ and configure custom SMTP for public signup. No service role key in client. Pinned browser SDK 2.120.1 via jsDelivr. No end-to-end encryption yet. Official channel remains static. Beta: latest 300 messages for chat list, 100 per conversation, no pagination yet.
+
+### 0.4
+New brand icon and separate registration/login. Official account badge is read from protected `nex_profiles.is_official` (admin-only writes); profile bios and other profile details are available. Owner account is not pre-created; it must be registered and assigned official status by an administrator.

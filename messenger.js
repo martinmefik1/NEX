@@ -1,4 +1,4 @@
-import {badge} from './identity.js?v=5';
+import {badge} from './identity.js?v=51';
 
 const $=s=>document.querySelector(s), root=$('#app'), gate=$('#gate'), dialog=$('#account-dialog');
 const URL_BASE='https://gngipfezkloewlwmpqer.supabase.co', KEY='sb_publishable_1PG7y_l63ZoGZD56wIkd7g_63V-E0uJ';
@@ -14,6 +14,8 @@ const normalize=v=>String(v||'').trim().replace(/^@/,'').toLowerCase();
 const validName=v=>/^[a-z0-9_]{3,24}$/.test(v)&&!['nex','nex_official','admin','support','nex_support'].includes(v);
 function errText(e){
  const m=String(e?.message||''),code=e?.code||'';
+ if(code==='email_address_invalid')return 'Сервис не принимает этот адрес электронной почты. Проверьте его и попробуйте другой.';
+ if(code==='signup_disabled')return 'Регистрация сейчас отключена на сервере.';
  if(code==='23505')return 'Этот @ID уже занят. Выберите другой.';
  if(code==='unexpected_failure'&&/database/i.test(m)||/database error saving new user/i.test(m))return 'Не удалось создать профиль. Возможно, @ID уже занят. Попробуйте другой.';
  if(code==='user_already_exists'||/already registered|already exists/i.test(m))return 'Аккаунт с этой почтой уже существует. Войдите в него.';
@@ -68,7 +70,7 @@ function profileForm(edit=false){
 }
 function account(){
  if(!unlocked)return;
- modal('Мой профиль',profileView(profile)+'<button class="setting-row" data-nex="edit-profile">Редактировать профиль <span>›</span></button><button class="setting-row" data-nex="copy-id">Скопировать @ID <span>›</span></button><button class="setting-row" data-nex="security">Конфиденциальность и безопасность <span>›</span></button><button class="setting-row danger" data-nex="logout">Выйти из аккаунта</button><p class="form-error" id="account-error" role="status"></p>');
+ modal('Мой профиль',profileView(profile)+'<div class="own-email"><span>Электронная почта</span><strong>'+esc(user?.email||'')+'</strong></div>'+'<button class="setting-row" data-nex="edit-profile">Редактировать профиль <span>›</span></button><button class="setting-row" data-nex="copy-id">Скопировать @ID <span>›</span></button><button class="setting-row" data-nex="security">Конфиденциальность и безопасность <span>›</span></button><button class="setting-row danger" data-nex="logout">Выйти из аккаунта</button><p class="form-error" id="account-error" role="status"></p>');
 }
 function find(){
  if(!unlocked)return;
@@ -238,7 +240,7 @@ document.addEventListener('submit',async e=>{
    if(r.error)throw r.error;
    if(r.data.session){await syncSession(r.data.session)}
    else if(r.data.user){
-     modal('Регистрация','<p class="auth-note">Сервер не выдал сессию. Если аккаунт уже создан, попробуйте войти. Если требуется подтверждение почты, проверьте входящие письма.</p>'+alt('login','Ко входу'));
+     modal('Регистрация','<p class="auth-note">Сервер требует подтверждение почты или аккаунт уже существует. Проверьте входящие письма, в том числе спам, либо попробуйте войти. Чаты откроются только после успешного входа.</p>'+alt('login','Ко входу'));
    }else throw Error('signup result');
   }else if(form.id==='nex-login'){
    const r=await sb.auth.signInWithPassword({email:String(d.get('email')).trim(),password:d.get('password')});

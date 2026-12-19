@@ -1,5 +1,5 @@
-import {badge} from './identity.js?v=6';
-import {notificationPrefs,saveNotificationPrefs,notice,incoming,playTone,activeSubscription,pushSupported,enablePush,disablePush,syncPushPrefs,randomHex,qrImage} from './extras.js?v=6';
+import {badge} from './identity.js?v=61';
+import {notificationPrefs,saveNotificationPrefs,notice,incoming,playTone,activeSubscription,pushSupported,enablePush,disablePush,syncPushPrefs,randomHex,qrImage} from './extras.js?v=61';
 
 const $=s=>document.querySelector(s), root=$('#app'), gate=$('#gate'), dialog=$('#account-dialog');
 const URL_BASE='https://gngipfezkloewlwmpqer.supabase.co', KEY='sb_publishable_1PG7y_l63ZoGZD56wIkd7g_63V-E0uJ';
@@ -15,7 +15,7 @@ const normalize=v=>String(v||'').trim().replace(/^@/,'').toLowerCase();
 const validName=v=>/^[a-z0-9_]{3,24}$/.test(v)&&!['nex','nex_official','admin','support','nex_support'].includes(v);
 function errText(e){
  const m=String(e?.message||''),code=e?.code||'';
- if(code==='invalid_code')return 'Код неверный или уже использован.';if(code==='rate')return 'Слишком много попыток. Попробуйте позже.';if(code==='expired')return 'Срок действия QR-кода истёк.';if(code==='reset_failed')return 'Не удалось изменить пароль. Используйте другой код или обратитесь в поддержку.';
+ if(code==='invalid_password')return 'Неверный пароль.';if(code==='invalid_code')return 'Код неверный или уже использован.';if(code==='rate')return 'Слишком много попыток. Попробуйте позже.';if(code==='expired')return 'Срок действия QR-кода истёк.';if(code==='reset_failed')return 'Не удалось изменить пароль. Используйте другой код или обратитесь в поддержку.';
  if(code==='email_address_invalid')return 'Сервис не принимает этот адрес электронной почты. Проверьте его и попробуйте другой.';
  if(code==='signup_disabled')return 'Регистрация сейчас отключена на сервере.';
  if(code==='23505')return 'Этот @ID уже занят. Выберите другой.';
@@ -37,6 +37,7 @@ function setAccess(allowed){
  root.hidden=!allowed;root.inert=!allowed;
  gate.hidden=allowed;
  if(!allowed){
+   $('#nex-notice').hidden=true;
    if(dialog.open)dialog.close();
    $('#account-content').textContent='';
    if($('#dialog').open)$('#dialog').close();
@@ -138,10 +139,10 @@ async function recoveryPanel(auto=false){
  if(!unlocked)return;
  if(issuedCodes){showCodes();return}
  try{
-  const result=await callSecurity('codes');if(!unlocked)return;
+  const uid=user?.id;const result=await callSecurity('codes');if(!unlocked||user?.id!==uid)return;
   recoveryChecked=true;
   if(result.codes){issuedCodes=result.codes;showCodes();return}
-  if(!auto)modal('Коды восстановления','<div class="security-status"><span class="security-dot enabled"></span><div><strong>Осталось кодов: '+Number(result.remaining)+'</strong><small>Каждый действует только один раз</small></div></div><p class="auth-note">Коды показываются только при создании. Вводите код вместе с вашим @ID, если забудете пароль. Подключённая 2FA при этом остаётся включённой.</p>'+alt('security','Назад'));
+  if(!auto)modal('Коды восстановления','<div class="security-status"><span class="security-dot enabled"></span><div><strong>Осталось кодов: '+Number(result.remaining)+'</strong><small>Каждый действует только один раз</small></div></div><p class="auth-note">Коды показываются только при создании. Вводите код вместе с вашим @ID, если забудете пароль. Подключённая 2FA при этом остаётся включённой.</p><button class="setting-row" data-nex="regenerate-codes">Создать новые коды <span>›</span></button>'+alt('security','Назад'));
   else await showPairOrTarget();
  }catch(e){if(!auto)modal('Коды восстановления','<p class="form-error">Не удалось загрузить коды. Повторите попытку.</p>'+alt('recovery-codes','Повторить')+alt('security','Назад'));else{notice('Безопасность NEX','Откройте настройки безопасности, чтобы получить коды восстановления.',()=>recoveryPanel(),{quiet:true});await showPairOrTarget()}}
 }
@@ -180,6 +181,7 @@ function devices(){modal('Устройства и вход','<p class="auth-note
 async function notifications(){
  const p=notificationPrefs();modal('Уведомления и звуки','<div class="settings-section"><label class="switch-row"><span><strong>Звук сообщений</strong><small>Мягкий сигнал нового сообщения</small></span><input type="checkbox" data-notification="sound" '+(p.sound?'checked':'')+'></label><label class="switch-row"><span><strong>Всплывающие уведомления</strong><small>Показывать уведомление в NEX</small></span><input type="checkbox" data-notification="popups" '+(p.popups?'checked':'')+'></label><label class="switch-row"><span><strong>Предпросмотр сообщений</strong><small>Имя отправителя и текст</small></span><input type="checkbox" data-notification="preview" '+(p.preview?'checked':'')+'></label><button class="setting-row" data-nex="test-notification">Проверить звук и уведомление <span>›</span></button></div><div class="settings-section"><h3>Уведомления устройства</h3><div id="push-status" class="auth-note">Проверяем подписку…</div><button class="form-primary" data-nex="push-on">Включить push-уведомления</button><button class="form-alt" data-nex="push-off">Отключить на этом устройстве</button><p class="auth-note">На iPhone: Safari → Поделиться → На экран «Домой». Откройте NEX с иконки и нажмите «Включить push-уведомления».</p></div><p class="form-error" id="account-error" role="status"></p>');
  try{const s=await activeSubscription();if($('#push-status'))$('#push-status').textContent=s?'Уведомления устройства включены':pushSupported()?'Уведомления устройства выключены':'Для push установите NEX на главный экран iPhone.'}catch{if($('#push-status'))$('#push-status').textContent='Не удалось проверить подписку.'}
+ try{await callPush('key');if($('#push-status'))$('#push-status').textContent+=' · сервер готов'}catch{if($('#push-status'))$('#push-status').textContent+=' · сервер push недоступен'}
 }
 async function refreshRooms(){
  if(!unlocked||roomRefreshing)return;roomRefreshing=true;const g=generation;
@@ -256,6 +258,7 @@ function clearChats(){
 }
 async function syncSession(session){
  const g=++generation;
+ if(user?.id!==session?.user?.id){recoveryChecked=false;issuedCodes=null;dialog.classList.remove('codes-open')}
  setAccess(false);clearChats();profile=null;user=session?.user||null;enrollment=null;mfaFactor=null;
  if(!user){recovering=false;issuedCodes=null;recoveryChecked=false;dialog.classList.remove('codes-open');welcome();return}
  modal('Проверяем аккаунт','<p class="gate-copy" role="status">Загрузка…</p>');
@@ -342,6 +345,7 @@ document.addEventListener('click',async e=>{
    case'pair-approve':if(pairClaim){await callSecurity('pair_approve',pairClaim);pairClaim=null;modal('Устройство подтверждено','<p class="auth-note">Теперь введите пароль на компьютере.</p>'+alt('close','Готово'))}break;
    case'pair-cancel':pairClaim=null;dialog.close();break;
    case'recovery-codes':await recoveryPanel();break;
+   case'regenerate-codes':modal('Новые коды восстановления','<p class="auth-note">Новые три кода аннулируют все прежние. Для подтверждения введите пароль аккаунта.</p><form id="nex-regenerate">'+field('Текущий пароль','password','password','autocomplete="current-password"')+submit('Создать новые коды')+'</form>'+alt('recovery-codes','Отмена'));break;
    case'copy-codes':if(issuedCodes)await navigator.clipboard.writeText(issuedCodes.join('\n'));break;
    case'ack-codes':issuedCodes=null;dialog.classList.remove('codes-open');dialog.close();await showPairOrTarget();break;
    case'devices':devices();break;
@@ -398,6 +402,8 @@ document.addEventListener('submit',async e=>{
   }else if(form.id==='nex-login'){
    const r=await sb.auth.signInWithPassword({email:String(d.get('email')).trim(),password:d.get('password')});
    if(r.error)throw r.error;await syncSession(r.data.session);
+  }else if(form.id==='nex-regenerate'){
+   const r=await callSecurity('regenerate',{password:d.get('password')});issuedCodes=r.codes;showCodes();
   }else if(form.id==='nex-recover'){
    if(d.get('password')!==d.get('confirm')){error('Пароли не совпадают.');return}
    await callSecurity('recover',{username:normalize(d.get('username')),code:d.get('code'),password:d.get('password')},false);

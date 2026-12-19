@@ -48,6 +48,19 @@ Deno.serve(async(req)=>{
     if(r.error)throw Error("recovery issue");
     return reply(r.data?{codes,remaining:3}:{remaining:3});
    }
+   case "regenerate": {
+    const u=await actor(req);if(!u||!u.email)return reply({error:"unauthorized"},401);
+    if(typeof x.password!=="string"||x.password.length>256||!(await limit("rotate:"+u.id,6,10)))return reply({error:"rate"},429);
+    const client=createClient(url,anon,opts);
+    const proof=await client.auth.signInWithPassword({email:u.email,password:x.password});
+    if(proof.error||proof.data.user?.id!==u.id)return reply({error:"invalid_password"},400);
+    // This temporary password-only session never leaves the server.
+    await client.auth.signOut({scope:"local"});
+    const codes=makeCodes(),hashes=await Promise.all(codes.map(codeHash));
+    const r=await admin.rpc("nex_replace_codes",{p_user:u.id,p_digests:hashes});
+    if(r.error||!r.data)throw Error("rotate");
+    return reply({codes,remaining:3});
+   }
    case "recover": {
     const username=String(x.username||"").trim().toLowerCase().replace(/^@/,"");
     const code=String(x.code||"").trim().toLowerCase().replace(/[-\s]/g,"");

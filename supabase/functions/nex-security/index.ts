@@ -1,0 +1,96 @@
+import { createClient } from "npm:@supabase/supabase-js@2.120.1";
+const url=Deno.env.get("SUPABASE_URL")!;
+const service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const anon=Deno.env.get("SUPABASE_ANON_KEY")!;
+const opts={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
+const admin=createClient(url,service,opts);
+const allowedOrigin="https://martinmefik1.github.io";
+const headers={"Access-Control-Allow-Origin":allowedOrigin,"Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info","Access-Control-Allow-Methods":"POST, OPTIONS","Content-Type":"application/json","Cache-Control":"no-store","Vary":"Origin"};
+const reply=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers});
+const hex=(bytes:Uint8Array)=>Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");
+const randomHex=(n:number)=>hex(crypto.getRandomValues(new Uint8Array(n)));
+async function digest(s:string){return hex(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s))))}
+const uuid=(s:unknown)=>typeof s==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
+const validToken=(s:unknown)=>typeof s==="string"&&/^[0-9a-f]{48}$/i.test(s);
+async function limit(key:string,max:number,minutes:number){
+ const r=await admin.rpc("nex_rate_limit",{p_key:key,p_bucket:Math.floor(Date.now()/(minutes*60000)),p_max:max});
+ return !r.error&&r.data===true;
+}
+async function actor(req:Request){
+ const token=req.headers.get("authorization")?.match(/^Bearer (.+)$/i)?.[1];
+ if(!token)return null;
+ const client=createClient(url,anon,{...opts,global:{headers:{Authorization:"Bearer "+token}}});
+ const auth=await client.auth.getUser(token);if(auth.error||!auth.data.user||auth.data.user.is_anonymous)return null;
+ // Database RLS is authoritative for MFA and complete profile access.
+ const profile=await client.from("nex_profiles").select("id,username").eq("id",auth.data.user.id).maybeSingle();
+ if(profile.error||!profile.data)return null;
+ return auth.data.user;
+}
+function makeCodes(){return Array.from({length:3},()=>randomHex(16).toUpperCase().match(/.{1,8}/g)!.join("-"));}
+const codeHash=(code:string)=>digest(code.toLowerCase().replace(/[-\s]/g,""));
+Deno.serve(async(req)=>{
+ if(req.method==="OPTIONS")return new Response(null,{status:204,headers});
+ if(req.method!=="POST")return reply({error:"method"},405);
+ if(req.headers.get("origin")&&req.headers.get("origin")!==allowedOrigin)return reply({error:"origin"},403);
+ try{
+  const raw=await req.text();if(raw.length>4096)return reply({error:"request"},413);
+  const x=JSON.parse(raw);
+  if(!x||typeof x.action!=="string")return reply({error:"request"},400);
+  const ip=await digest((req.headers.get("x-forwarded-for")||"unknown").split(",")[0].trim());
+  switch(x.action){
+   case "codes": {
+    const u=await actor(req);if(!u)return reply({error:"unauthorized"},401);
+    const existing=await admin.from("nex_recovery_codes").select("used_at").eq("user_id",u.id);
+    if(existing.error)throw Error("recovery read");
+    if(existing.data.length)return reply({remaining:existing.data.filter(c=>!c.used_at).length});
+    const codes=makeCodes(),hashes=await Promise.all(codes.map(codeHash));
+    const r=await admin.rpc("nex_issue_codes",{p_user:u.id,p_digests:hashes});
+    if(r.error)throw Error("recovery issue");
+    return reply(r.data?{codes,remaining:3}:{remaining:3});
+   }
+   case "recover": {
+    const username=String(x.username||"").trim().toLowerCase().replace(/^@/,"");
+    const code=String(x.code||"").trim().toLowerCase().replace(/[-\s]/g,"");
+    if(!/^[a-z0-9_]{3,24}$/.test(username)||!(/^[0-9a-f]{32}$/).test(code)||typeof x.password!=="string"||x.password.length<8||x.password.length>72)return reply({error:"invalid"},400);
+    if(!(await limit("recover-ip:"+ip,15,10))||!(await limit("recover-user:"+await digest(username),8,10)))return reply({error:"rate"},429);
+    const r=await admin.rpc("nex_claim_code",{p_username:username,p_digest:await digest(code)});
+    if(r.error)throw Error("claim");
+    if(!r.data)return reply({error:"invalid_code"},400);
+    const change=await admin.auth.admin.updateUserById(r.data,{password:x.password});
+    if(change.error)return reply({error:"reset_failed"},500);
+    // Codes only reset password: they neither remove TOTP factors nor issue an authenticated session.
+    return reply({ok:true});
+   }
+   case "pair_create": {
+    if(!uuid(x.id)||!validToken(x.scan)||!validToken(x.pc))return reply({error:"invalid"},400);
+    if(!(await limit("pair-create:"+ip,30,10)))return reply({error:"rate"},429);
+    await admin.from("nex_pair_requests").delete().lt("expires_at",new Date().toISOString());
+    const r=await admin.from("nex_pair_requests").insert({id:x.id,scan_hash:await digest(x.scan),pc_hash:await digest(x.pc)});
+    if(r.error)throw Error("pair create");
+    return reply({ok:true});
+   }
+   case "pair_approve": {
+    const u=await actor(req);if(!u)return reply({error:"unauthorized"},401);
+    if(!uuid(x.id)||!validToken(x.scan))return reply({error:"invalid"},400);
+    const r=await admin.from("nex_pair_requests").update({approved_user:u.id}).eq("id",x.id).eq("scan_hash",await digest(x.scan)).is("approved_user",null).gt("expires_at",new Date().toISOString()).select("id").maybeSingle();
+    if(r.error)throw Error("pair approve");
+    return r.data?reply({ok:true}):reply({error:"expired"},400);
+   }
+   case "pair_poll": {
+    if(!uuid(x.id)||!validToken(x.pc))return reply({error:"invalid"},400);
+    const r=await admin.from("nex_pair_requests").select("approved_user").eq("id",x.id).eq("pc_hash",await digest(x.pc)).gt("expires_at",new Date().toISOString()).maybeSingle();
+    if(r.error)throw Error("pair select");
+    if(!r.data)return reply({error:"expired"},400);
+    if(!r.data.approved_user)return reply({pending:true});
+    const del=await admin.from("nex_pair_requests").delete().eq("id",x.id).eq("pc_hash",await digest(x.pc)).eq("approved_user",r.data.approved_user).select("approved_user").maybeSingle();
+    if(del.error||!del.data)return reply({error:"expired"},400);
+    const u=await admin.auth.admin.getUserById(del.data.approved_user);
+    if(u.error||!u.data.user.email)return reply({error:"expired"},400);
+    // Only the email hint is sent to the desktop that holds the separate secret.
+    // The desktop must still perform the regular password + MFA login.
+    return reply({email:u.data.user.email});
+   }
+   default:return reply({error:"request"},400);
+  }
+ }catch(_err){return reply({error:"server"},500)}
+});

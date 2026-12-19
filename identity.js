@@ -1,0 +1,2 @@
+// One compact verification mark, rendered only from the channel or database flag.
+export const badge = label => '<span class="verified-mark" role="img" aria-label="'+label+'" title="'+label+'"><svg viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="8" fill="#2495e9"/><path d="m5.3 9 2.4 2.5 5-5" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';

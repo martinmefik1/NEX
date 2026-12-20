@@ -8,9 +8,9 @@ export function load(){
     localStorage.removeItem('nex.demo.v1');
     const saved=JSON.parse(localStorage.getItem(KEY)||'null');
     if(saved){
-      if(['light','dark','system'].includes(saved.theme))p.theme=saved.theme;
+      if(['light','dark','system','midnight','pine','latte','lavender'].includes(saved.theme))p.theme=saved.theme;
       if(['violet','blue','teal','rose'].includes(saved.accent))p.accent=saved.accent;
-      if(['dots','plain','grid','aurora','ocean','sunset','waves','night'].includes(saved.wallpaper))p.wallpaper=saved.wallpaper;
+      if(['dots','plain','grid','aurora','ocean','sunset','waves','night','custom'].includes(saved.wallpaper))p.wallpaper=saved.wallpaper;
       if(Number.isInteger(saved.font)&&saved.font>=14&&saved.font<=22)p.font=saved.font;
       p.muted=saved.muted===true;
       if(Array.isArray(saved.folders))p.folders=['groups','channels'].filter(k=>saved.folders.includes(k));

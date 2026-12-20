@@ -77,66 +77,41 @@ Deno.serve(async(req)=>{
    case "pair_create": {
     if(!uuid(x.id)||!validToken(x.scan)||!validToken(x.pc))return reply({error:"invalid"},400);
     if(!(await limit("pair-create:"+ip,30,10)))return reply({error:"rate"},429);
-    let publicKey=null;
-    if(x.public_key){
-      const k=x.public_key;
-      if(k.kty!=="RSA"||typeof k.n!=="string"||! /^[A-Za-z0-9_-]{342}$/.test(k.n)||k.e!=="AQAB")return reply({error:"invalid"},400);
-      publicKey={kty:"RSA",n:k.n,e:k.e};
-      await crypto.subtle.importKey("jwk",publicKey,{name:"RSA-OAEP",hash:"SHA-256"},false,["encrypt"]);
-    }
     await admin.from("nex_pair_requests").delete().lt("expires_at",new Date().toISOString());
-    const r=await admin.from("nex_pair_requests").insert({id:x.id,scan_hash:await digest(x.scan),pc_hash:await digest(x.pc),pc_public_key:publicKey});
+    const r=await admin.from("nex_pair_requests").insert({id:x.id,scan_hash:await digest(x.scan),pc_hash:await digest(x.pc)});
     if(r.error)throw Error("pair create");
     return reply({ok:true});
    }
    case "pair_approve": {
     const u=await actor(req);if(!u)return reply({error:"unauthorized"},401);
     if(!uuid(x.id)||!validToken(x.scan))return reply({error:"invalid"},400);
-    if(!u.email||typeof x.password!=="string"||!x.password||x.password.length>256)return reply({error:"invalid_password"},400);
-    if(!(await limit("pair-proof:"+u.id,6,10)))return reply({error:"rate"},429);
-    const scanHash=await digest(x.scan);
-    const request=await admin.from("nex_pair_requests").select("pc_public_key").eq("id",x.id).eq("scan_hash",scanHash).is("approved_user",null).gt("expires_at",new Date().toISOString()).maybeSingle();
-    if(request.error||!request.data)return reply({error:"expired"},400);
-    const client=createClient(url,anon,opts);
-    const proof=await client.auth.signInWithPassword({email:u.email,password:x.password});
-    if(proof.error||proof.data.user?.id!==u.id||!proof.data.session)return reply({error:"invalid_password"},400);
-    let transferred=false;
-    try{
-      let sealed=null;
-      if(request.data.pc_public_key){
-        // The new session is encrypted to the desktop's ephemeral public key, not stored in plaintext.
-        const rsa=await crypto.subtle.importKey("jwk",request.data.pc_public_key,{name:"RSA-OAEP",hash:"SHA-256"},false,["encrypt"]);
-        const bytes=crypto.getRandomValues(new Uint8Array(32)),iv=crypto.getRandomValues(new Uint8Array(12));
-        const aes=await crypto.subtle.importKey("raw",bytes,"AES-GCM",false,["encrypt"]);
-        const clear=new TextEncoder().encode(JSON.stringify({access_token:proof.data.session.access_token,refresh_token:proof.data.session.refresh_token}));
-        const encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:new TextEncoder().encode(x.id)},aes,clear);
-        const wrapped=await crypto.subtle.encrypt({name:"RSA-OAEP"},rsa,bytes);
-        const b64=(buffer:ArrayBuffer|Uint8Array)=>btoa(String.fromCharCode(...new Uint8Array(buffer)));
-        sealed={key:b64(wrapped),iv:b64(iv),data:b64(encrypted)};
-      }
-      const r=await admin.from("nex_pair_requests").update({approved_user:u.id,sealed_session:sealed}).eq("id",x.id).eq("scan_hash",scanHash).is("approved_user",null).gt("expires_at",new Date().toISOString()).select("id").maybeSingle();
-      if(r.error)throw Error("pair approve");
-      if(!r.data)return reply({error:"expired"},400);
-      transferred=!!sealed;
-      return reply({ok:true,session:transferred});
-    }finally{
-      if(!transferred)await client.auth.signOut({scope:"local"});
-    }
+    if(!(await limit("pair-approve:"+u.id,10,10)))return reply({error:"rate"},429);
+    const approved=await admin.from("nex_pair_requests").update({approved_user:u.id}).eq("id",x.id).eq("scan_hash",await digest(x.scan)).is("approved_user",null).gt("expires_at",new Date().toISOString()).select("id").maybeSingle();
+    return approved.data?reply({ok:true}):reply({error:"expired"},400);
    }
-   case "pair_poll": {
+   case "pair_poll":
+   case "pair_finish": {
     if(!uuid(x.id)||!validToken(x.pc))return reply({error:"invalid"},400);
     const pcHash=await digest(x.pc);
-    const r=await admin.from("nex_pair_requests").select("approved_user").eq("id",x.id).eq("pc_hash",pcHash).gt("expires_at",new Date().toISOString()).maybeSingle();
-    if(r.error)throw Error("pair select");
-    if(!r.data)return reply({error:"expired"},400);
-    if(!r.data.approved_user)return reply({pending:true});
-    const del=await admin.from("nex_pair_requests").delete().eq("id",x.id).eq("pc_hash",pcHash).eq("approved_user",r.data.approved_user).gt("expires_at",new Date().toISOString()).select("approved_user,sealed_session").maybeSingle();
-    if(del.error||!del.data)return reply({error:"expired"},400);
-    if(del.data.sealed_session)return reply({sealed:del.data.sealed_session});
-    // Compatibility for earlier desktop clients; no session token is sent to them.
-    const u=await admin.auth.admin.getUserById(del.data.approved_user);
-    if(u.error||!u.data.user.email)return reply({error:"expired"},400);
-    return reply({email:u.data.user.email});
+    const pair=await admin.from("nex_pair_requests").select("approved_user").eq("id",x.id).eq("pc_hash",pcHash).gt("expires_at",new Date().toISOString()).maybeSingle();
+    if(!pair.data)return reply({error:"expired"},400);
+    const uid=pair.data.approved_user;
+    if(!uid)return reply({pending:true});
+    if(x.action==="pair_poll"){
+     const profile=await admin.from("nex_profiles").select("username").eq("id",uid).single();
+     return profile.data?reply({username:profile.data.username}):reply({error:"expired"},400);
+    }
+    if(typeof x.password!=="string"||!x.password||x.password.length>256)return reply({error:"invalid_password"},400);
+    if(!(await limit("pair-login:"+uid,6,10))||!(await limit("pair-ip:"+ip,20,10)))return reply({error:"rate"},429);
+    const u=await admin.auth.admin.getUserById(uid);
+    if(!u.data.user?.email)return reply({error:"expired"},400);
+    const client=createClient(url,anon,opts);
+    const proof=await client.auth.signInWithPassword({email:u.data.user.email,password:x.password});
+    if(!proof.data.session||proof.data.user?.id!==uid)return reply({error:"invalid_password"},400);
+    const claim=await admin.from("nex_pair_requests").delete().eq("id",x.id).eq("pc_hash",pcHash).eq("approved_user",uid).gt("expires_at",new Date().toISOString()).select("id").maybeSingle();
+    if(!claim.data){await client.auth.signOut({scope:"local"});return reply({error:"expired"},400)}
+    const {access_token,refresh_token}=proof.data.session;
+    return reply({access_token,refresh_token});
    }
    case "contacts_status": {
     const u=await actor(req);if(!u)return reply({error:"unauthorized"},401);

@@ -1,4 +1,4 @@
-const {chromium}=require('playwright-core'),fs=require('fs'),assert=require('node:assert/strict');
+const {chromium,webkit,devices}=require('playwright-core'),fs=require('fs'),assert=require('node:assert/strict');
 const qrBundle=require('esbuild').buildSync({entryPoints:[require.resolve('qrcode/lib/browser.js')],bundle:true,format:'esm',write:false}).outputFiles[0].text;
 const fixture=`
 const me={id:'me',display_name:'Никита',username:'nikita',profile_color:'violet'};
@@ -46,8 +46,9 @@ window.showMedia=async()=>{
 window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(partner),created_at:postTime});return loadThread()};
 `;
 (async()=>{
- const b=await chromium.launch({channel:'chrome',headless:true,args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
- const page=await b.newPage({viewport:{width:414,height:810},hasTouch:true,colorScheme:'dark',deviceScaleFactor:1.6,reducedMotion:'reduce',serviceWorkers:'block',timezoneId:'Europe/Moscow'});
+ const testWebKit=process.env.NEX_ENGINE==='webkit';
+ const b=testWebKit?await webkit.launch():await chromium.launch({channel:'chrome',headless:true,args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
+ const page=await b.newPage({...(testWebKit?devices['iPhone 13']:{}),viewport:{width:414,height:810},hasTouch:true,colorScheme:'dark',deviceScaleFactor:1.6,reducedMotion:'reduce',serviceWorkers:'block',timezoneId:'Europe/Moscow'});
  page.setDefaultTimeout(4500);
  const errors=[];
  page.on('pageerror',e=>{errors.push(e.message);console.error(e.message,e.stack?.slice(0,280))});
@@ -80,6 +81,46 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
   }
  });
  await page.goto('https://nex.invalid/');
+ if(testWebKit){
+  await page.waitForSelector('#peer-avatar.present');
+  const fit=async()=>assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  for(const width of [320,390,430]){
+   await page.setViewportSize({width,height:810});
+   await fit();
+   const center=await page.locator('#peer-avatar').evaluate(el=>{
+    const a=el.getBoundingClientRect(),r=document.createRange();r.selectNodeContents(el);
+    const t=r.getBoundingClientRect();return Math.abs(a.x+a.width/2-t.x-t.width/2);
+   });
+   assert(center<2,'avatar off center by '+center);
+   await page.locator('#attach-btn').tap();
+   await page.waitForSelector('dialog.media-picker[open]');
+   await fit();
+   await page.locator('.picker-close').tap();
+  }
+  await page.locator('#mic-btn').tap();
+  await page.waitForSelector('#float-hint');
+  await page.locator('#float-hint').waitFor({state:'detached'});
+  await page.locator('[data-nex=back]').tap();
+  await page.locator('.mobile-nav [data-action=settings]').tap();
+  await page.locator('[data-nex=devices]').tap();
+  assert.equal(await page.locator('.device-card strong').innerText(),'iPhone · Safari');
+  await page.locator('#account-dialog [data-action=settings]').tap();
+  await page.locator('[data-nex=edit-profile]').tap();
+  await page.locator('[name=hex_color]').fill('#5071ad');
+  assert.equal(await page.locator('#nex-profile').getAttribute('data-color'),'#5071ad');
+  await fit();
+  await page.locator('#account-dialog [data-action=settings]').tap();
+  await page.locator('[data-action=language]').tap();
+  await page.locator('[data-code=en]').tap();
+  await page.waitForFunction(()=>document.querySelector('#settings-panel h2').innerText==='Language');
+  await page.locator('#settings-panel [data-action=settings]').tap();
+  await page.locator('[data-action=appearance]').tap();
+  await page.locator('[data-theme=mint]').tap();
+  await fit();
+  assert(!errors.length);
+  console.log('WebKit mobile widths, avatar centering, media sheet, toast expiry, devices, custom color, language and theme passed');
+  await b.close();return
+ }
  await page.waitForSelector('.wave-toggle');
  assert(await page.locator('#peer-avatar.present').count());
  await page.waitForSelector('.reactions button');

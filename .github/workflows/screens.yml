@@ -20,3 +20,16 @@ jobs:
           name: nex-ui
           path: screenshots/
           retention-days: 2
+
+  webkit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: npm install --ignore-scripts --no-save playwright-core@1.55.0 qrcode@1.5.4 jsqr@1.4.0 esbuild@0.25.12
+      - run: ./node_modules/.bin/playwright-core install --with-deps webkit
+      - run: node tests/screens.cjs
+        env:
+          NEX_ENGINE: webkit

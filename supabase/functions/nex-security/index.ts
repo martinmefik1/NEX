@@ -85,6 +85,12 @@ Deno.serve(async(req)=>{
    case "pair_approve": {
     const u=await actor(req);if(!u)return reply({error:"unauthorized"},401);
     if(!uuid(x.id)||!validToken(x.scan))return reply({error:"invalid"},400);
+    if(!u.email||typeof x.password!=="string"||!x.password||x.password.length>256)return reply({error:"invalid_password"},400);
+    if(!(await limit("pair-proof:"+u.id,6,10)))return reply({error:"rate"},429);
+    const client=createClient(url,anon,opts);
+    const proof=await client.auth.signInWithPassword({email:u.email,password:x.password});
+    if(proof.error||proof.data.user?.id!==u.id)return reply({error:"invalid_password"},400);
+    await client.auth.signOut({scope:"local"});
     const r=await admin.from("nex_pair_requests").update({approved_user:u.id}).eq("id",x.id).eq("scan_hash",await digest(x.scan)).is("approved_user",null).gt("expires_at",new Date().toISOString()).select("id").maybeSingle();
     if(r.error)throw Error("pair approve");
     return r.data?reply({ok:true}):reply({error:"expired"},400);
@@ -102,6 +108,42 @@ Deno.serve(async(req)=>{
     // Only the email hint is sent to the desktop that holds the separate secret.
     // The desktop must still perform the regular password + MFA login.
     return reply({email:u.data.user.email});
+   }
+   case "contacts_status": {
+    const u=await actor(req);if(!u)return reply({error:"unauthorized"},401);
+    const r=await admin.from("nex_contact_phones").select("phone,visible").eq("user_id",u.id).maybeSingle();
+    if(r.error)throw Error("contacts status");
+    const verified=!!r.data&&!!u.phone_confirmed_at&&r.data.phone===String(u.phone||"").replace(/[^0-9]/g,"");return reply({published:verified&&r.data?.visible===true,canRestore:verified});
+   }
+   case "contacts_confirm": {
+    const u=await actor(req);if(!u)return reply({error:"unauthorized"},401);
+    if(typeof x.phone!=="string"||!/^\+[1-9][0-9]{7,14}$/.test(x.phone)||typeof x.code!=="string"||!/^\d{6}$/.test(x.code))return reply({error:"invalid"},400);
+    if(!(await limit("contact-confirm:"+u.id,8,10)))return reply({error:"rate"},429);
+    const token=req.headers.get("authorization")!.slice(7);
+    const client=createClient(url,anon,{...opts,global:{headers:{Authorization:"Bearer "+token}}});
+    const result=await client.auth.verifyOtp({phone:x.phone,token:x.code,type:"phone_change"});
+    const verified=result.data.user,phone=x.phone.slice(1);
+    if(result.error||verified?.id!==u.id||!verified.phone_confirmed_at||String(verified.phone||"").replace(/[^0-9]/g,"")!==phone)return reply({error:"invalid_code"},400);
+    const saved=await admin.from("nex_contact_phones").upsert({user_id:u.id,phone,visible:true,confirmed_at:new Date().toISOString()},{onConflict:"user_id"});
+    if(saved.error)return reply({error:"phone_conflict"},400);
+    return reply({ok:true});
+   }
+   case "contacts_hide": {
+    const u=await actor(req);if(!u)return reply({error:"unauthorized"},401);
+    const r=await admin.from("nex_contact_phones").update({visible:false}).eq("user_id",u.id);
+    if(r.error)throw Error("contacts hide");return reply({ok:true});
+   }
+   case "contacts_show": {
+    const u=await actor(req);if(!u||!u.phone_confirmed_at)return reply({error:"unauthorized"},401);
+    const r=await admin.from("nex_contact_phones").update({visible:true}).eq("user_id",u.id).eq("phone",String(u.phone||"").replace(/[^0-9]/g,"")).select("user_id").maybeSingle();
+    if(r.error||!r.data)return reply({error:"invalid"},400);return reply({ok:true});
+   }
+   case "contacts_lookup": {
+    const u=await actor(req);if(!u)return reply({error:"unauthorized"},401);
+    if(!Array.isArray(x.phones)||x.phones.length<1||x.phones.length>30||!x.phones.every((p:unknown)=>typeof p==="string"&&/^\+[1-9][0-9]{7,14}$/.test(p)))return reply({error:"invalid"},400);
+    if(!(await limit("contact-lookup:"+u.id,5,15))||!(await limit("contact-lookup-ip:"+ip,15,15)))return reply({error:"rate"},429);
+    const r=await admin.rpc("nex_match_contacts",{p_viewer:u.id,p_phones:x.phones.map((p:string)=>p.slice(1))});
+    if(r.error)throw Error("contacts lookup");return reply({people:r.data||[]});
    }
    default:return reply({error:"request"},400);
   }

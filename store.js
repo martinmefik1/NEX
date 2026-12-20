@@ -1,7 +1,7 @@
 // These are device-local preferences, never authentication or messages.
 const KEY='nex.preferences.v2';
 export function load(){
-  const p={theme:'system',muted:false,accent:'violet',wallpaper:'dots',font:15};
+  const p={theme:'system',muted:false,accent:'violet',wallpaper:'dots',font:15,folders:['groups','channels']};
   try{
     const old=JSON.parse(localStorage.getItem('nex.demo.v1')||'null');
     if(old?.profile?.theme==='dark')p.theme='dark';
@@ -10,9 +10,10 @@ export function load(){
     if(saved){
       if(['light','dark','system'].includes(saved.theme))p.theme=saved.theme;
       if(['violet','blue','teal','rose'].includes(saved.accent))p.accent=saved.accent;
-      if(['dots','plain','grid'].includes(saved.wallpaper))p.wallpaper=saved.wallpaper;
+      if(['dots','plain','grid','aurora','ocean','sunset','waves','night'].includes(saved.wallpaper))p.wallpaper=saved.wallpaper;
       if(Number.isInteger(saved.font)&&saved.font>=14&&saved.font<=22)p.font=saved.font;
       p.muted=saved.muted===true;
+      if(Array.isArray(saved.folders))p.folders=['groups','channels'].filter(k=>saved.folders.includes(k));
     }
   }catch{}
   return p;

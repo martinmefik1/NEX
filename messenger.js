@@ -1,20 +1,26 @@
-import {badge} from './identity.js?v=61';
-import {notificationPrefs,saveNotificationPrefs,notice,incoming,playTone,activeSubscription,pushSupported,enablePush,disablePush,syncPushPrefs,randomHex,qrImage} from './extras.js?v=61';
+import {badge} from './identity.js?v=70';
+import {notificationPrefs,saveNotificationPrefs,notice,incoming,playTone,activeSubscription,pushSupported,enablePush,disablePush,syncPushPrefs,randomHex,qrImage} from './extras.js?v=70';
 
 const $=s=>document.querySelector(s), root=$('#app'), gate=$('#gate'), dialog=$('#account-dialog');
 const URL_BASE='https://gngipfezkloewlwmpqer.supabase.co', KEY='sb_publishable_1PG7y_l63ZoGZD56wIkd7g_63V-E0uJ';
 const REDIRECT='https://martinmefik1.github.io/NEX/';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let sb,user=null,profile=null,peer=null,chats=[],channel=null,generation=0,busy=false,refreshing=false,lastRender='',unlocked=false,found=null,mfaFactor=null,enrollment=null,recovering=false;
-const columns='id,username,display_name,is_official,bio';
+const columns='id,username,display_name,is_official,bio,status_text,profile_color,avatar_url';
+const handheld=()=>matchMedia('(max-width:700px)').matches||/iPhone|iPod|Android.*Mobile/i.test(navigator.userAgent);
+const safeAvatar=p=>/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(p?.avatar_url||'')?p.avatar_url:'';
+const avatarColor=p=>['violet','blue','teal','rose','amber','slate'].includes(p?.profile_color)?p.profile_color:'violet';
+const avatarInner=p=>safeAvatar(p)?'<img alt="" src="'+esc(safeAvatar(p))+'">':esc(initials(p?.display_name));
+const avatar=(p,cls='')=>'<span class="person-avatar '+cls+'" data-profile-color="'+avatarColor(p)+'">'+avatarInner(p)+'</span>';
 const verified=p=>p?.is_official===true?badge('Официальный аккаунт NEX'):'';
 const initials=n=>String(n||'?').trim().slice(0,1).toUpperCase();
-const profileView=p=>'<div class="modal-center"><div class="person-avatar profile-avatar" style="margin:auto">'+esc(initials(p.display_name))+'</div><h3 class="profile-name">'+esc(p.display_name)+verified(p)+'</h3><p>@'+esc(p.username)+'</p>'+(p.is_official?'<div class="official-caption">Официальный аккаунт NEX</div>':'')+(p.bio?'<p class="profile-bio">'+esc(p.bio)+'</p>':'')+'</div>';
+const profileView=p=>'<div class="profile-hero" data-profile-color="'+avatarColor(p)+'">'+avatar(p,'profile-avatar')+'<h3 class="profile-name">'+esc(p.display_name)+verified(p)+'</h3><p>@'+esc(p.username)+'</p>'+(p.status_text?'<span class="profile-status">'+esc(p.status_text)+'</span>':'')+(p.is_official?'<div class="official-caption">Официальный аккаунт NEX</div>':'')+'</div>'+(p.bio?'<div class="profile-detail"><small>О себе</small><p>'+esc(p.bio)+'</p></div>':'');
 const clock=t=>new Date(t).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
 const normalize=v=>String(v||'').trim().replace(/^@/,'').toLowerCase();
 const validName=v=>/^[a-z0-9_]{3,24}$/.test(v)&&!['nex','nex_official','admin','support','nex_support'].includes(v);
 function errText(e){
  const m=String(e?.message||''),code=e?.code||'';
+ if(code==='bad_photo')return 'Выберите изображение до 15 МБ.';if(code==='bad_members')return 'Укажите до 30 корректных @ID.';if(code==='missing_members')return 'Не найдены: '+m;if(code==='phone_conflict')return 'Этот номер уже связан с другим аккаунтом.';if(/sms|phone_provider|phone.*disabled/i.test(m+' '+code))return 'SMS-подтверждение пока не настроено на сервере NEX.';
  if(code==='invalid_password')return 'Неверный пароль.';if(code==='invalid_code')return 'Код неверный или уже использован.';if(code==='rate')return 'Слишком много попыток. Попробуйте позже.';if(code==='expired')return 'Срок действия QR-кода истёк.';if(code==='reset_failed')return 'Не удалось изменить пароль. Используйте другой код или обратитесь в поддержку.';
  if(code==='email_address_invalid')return 'Сервис не принимает этот адрес электронной почты. Проверьте его и попробуйте другой.';
  if(code==='signup_disabled')return 'Регистрация сейчас отключена на сервере.';
@@ -37,6 +43,7 @@ function setAccess(allowed){
  root.hidden=!allowed;root.inert=!allowed;
  gate.hidden=allowed;
  if(!allowed){
+   for(const k of ['profileName','profileId','profileAvatar','profileColor'])delete root.dataset[k];
    $('#nex-notice').hidden=true;
    if(dialog.open)dialog.close();
    $('#account-content').textContent='';
@@ -45,12 +52,14 @@ function setAccess(allowed){
  }
 }
 function modal(title,body){
+ stopScanner();
+ if(unlocked){dialog.dataset.screen=title==='Мой профиль'||title==='Редактировать профиль'?'profile':'detail';dialog.dataset.locked=String(!!issuedCodes||!!enrollment)}
  if(!unlocked){
    $('#gate-content').innerHTML='<div class="gate-heading"><h1>'+esc(title)+'</h1></div>'+body;
    return;
  }
  if($('#dialog').open)$('#dialog').close();
- $('#account-content').innerHTML='<div class="modal-head"><h2>'+esc(title)+'</h2><button class="icon-btn" data-nex="close" aria-label="Закрыть">×</button></div>'+body;
+ $('#account-content').innerHTML='<div class="modal-head"><button class="icon-btn back-settings" data-action="settings" aria-label="Настройки">‹</button><h2>'+esc(title)+'</h2><button class="icon-btn" data-nex="close" aria-label="Закрыть">×</button></div>'+body;
  if(!dialog.open)dialog.showModal();
 }
 const field=(label,name,type,extra='')=>'<label class="form-field">'+label+'<input name="'+name+'" type="'+type+'" '+extra+' required></label>';
@@ -60,24 +69,34 @@ const idField=(v='')=>'<label class="form-field">Уникальный @ID<div cl
 const codeField=()=>field('Код подтверждения','code','text','inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000"');
 const authEmail='autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="name@example.com"';
 function welcome(){
- modal('Добро пожаловать в NEX','<p class="gate-copy">Создайте аккаунт, чтобы найти друзей и начать общаться.</p><button class="form-primary" data-nex="signup">Зарегистрироваться</button><button class="secondary-primary" data-nex="login">Войти</button><button class="form-alt" data-nex="qr">Вход по QR-коду</button>');
+ modal('Добро пожаловать в NEX','<p class="gate-copy">Создайте аккаунт, чтобы найти друзей и начать общаться.</p><button class="form-primary" data-nex="signup">Зарегистрироваться</button><button class="secondary-primary" data-nex="login">Войти</button>'+(handheld()?'':alt('qr','Вход по QR-коду')));
 }
 function auth(mode='login',prefill=''){qrRun++;
  if(!sb){modal('Нет подключения','<p class="gate-copy">Не удалось подключиться к сервису авторизации.</p><button class="form-primary" data-nex="retry">Повторить</button>');return;}
  if(mode==='signup')modal('Создать аккаунт','<p class="gate-copy">Ваш профиль и переписки будут доступны после регистрации.</p><form id="nex-signup">'+field('Имя','display_name','text','maxlength="60" autocomplete="nickname" placeholder="Как вас зовут"')+idField()+field('Электронная почта','email','email',authEmail)+field('Пароль','password','password','minlength="8" autocomplete="new-password"')+field('Повторите пароль','confirm','password','minlength="8" autocomplete="new-password"')+submit('Зарегистрироваться')+'</form>'+alt('login','Уже есть аккаунт? Войти'));
  else if(mode==='reset')modal('Восстановление пароля','<form id="nex-reset">'+field('Электронная почта','email','email',authEmail)+submit('Отправить ссылку')+'</form>'+alt('login','Вернуться ко входу'));
- else modal('Войти в NEX','<p class="gate-copy">Введите почту и пароль своего аккаунта.</p><form id="nex-login">'+field('Электронная почта','email','email',authEmail+' value="'+esc(prefill)+'"')+field('Пароль','password','password','autocomplete="current-password"')+submit('Войти')+'</form>'+alt('signup','Создать аккаунт')+alt('recover','Забыли пароль?')+alt('qr','Вход по QR-коду'));
+ else modal('Войти в NEX','<p class="gate-copy">Введите почту и пароль своего аккаунта.</p><form id="nex-login">'+field('Электронная почта','email','email',authEmail+' value="'+esc(prefill)+'"')+field('Пароль','password','password','autocomplete="current-password"')+submit('Войти')+'</form>'+alt('signup','Создать аккаунт')+alt('recover','Забыли пароль?')+(handheld()?'':alt('qr','Вход по QR-коду')));
 }
 function profileForm(edit=false){
- modal(edit?'Редактировать профиль':'Завершите регистрацию','<form id="nex-profile">'+field('Имя','display_name','text','maxlength="60" autocomplete="nickname" value="'+esc(profile?.display_name||'')+'"')+idField(profile?.username||'')+'<label class="form-field">О себе<textarea name="bio" maxlength="180" rows="3" placeholder="Расскажите о себе">'+esc(profile?.bio||'')+'</textarea></label>'+submit('Сохранить профиль')+'</form>'+(!edit?alt('logout','Выйти из аккаунта'):''));
+ modal(edit?'Редактировать профиль':'Завершите регистрацию','<form id="nex-profile"><div class="profile-editor">'+avatar(profile,'profile-avatar')+'<label class="photo-pick">Выбрать фото<input type="file" id="avatar-file" name="avatar_file" accept="image/*"></label><label class="profile-remove"><input type="checkbox" name="remove_avatar"> Удалить фото</label></div>'+field('Имя','display_name','text','maxlength="60" autocomplete="nickname" value="'+esc(profile?.display_name||'')+'"')+idField(profile?.username||'')+'<label class="form-field">Статус<input name="status_text" maxlength="60" placeholder="Например: На связи" value="'+esc(profile?.status_text||'')+'"></label><label class="form-field">О себе<textarea name="bio" maxlength="180" rows="3" placeholder="Расскажите о себе">'+esc(profile?.bio||'')+'</textarea></label><div class="form-field">Цвет профиля<div class="profile-colors">'+['violet','blue','teal','rose','amber','slate'].map(c=>'<label class="color-pick" data-profile-color="'+c+'"><input type="radio" name="profile_color" value="'+c+'" '+(avatarColor(profile)===c?'checked':'')+'><span></span></label>').join('')+'</div></div>'+submit('Сохранить профиль')+'</form>'+(!edit?alt('logout','Выйти из аккаунта'):alt('account','Назад')));
+}
+async function encodeAvatar(file){
+ if(!file?.size||file.size>15000000||!file.type.startsWith('image/'))throw {code:'bad_photo'};
+ const url=window.URL.createObjectURL(file);
+ try{const img=new Image();img.src=url;await img.decode();
+ const canvas=document.createElement('canvas');canvas.width=canvas.height=224;
+ const ctx=canvas.getContext('2d');const side=Math.min(img.naturalWidth,img.naturalHeight);ctx.fillStyle='#fff';ctx.fillRect(0,0,224,224);ctx.drawImage(img,(img.naturalWidth-side)/2,(img.naturalHeight-side)/2,side,side,0,0,224,224);
+ let data=canvas.toDataURL('image/jpeg',.78);if(data.length>70000)data=canvas.toDataURL('image/jpeg',.48);
+ if(data.length>70000)throw {code:'bad_photo'};return data;
+ }finally{window.URL.revokeObjectURL(url)}
 }
 function account(){
  if(!unlocked)return;
- modal('Мой профиль',profileView(profile)+'<div class="own-email"><span>Электронная почта</span><strong>'+esc(user?.email||'')+'</strong></div>'+'<button class="setting-row" data-nex="edit-profile">Редактировать профиль <span>›</span></button><button class="setting-row" data-nex="copy-id">Скопировать @ID <span>›</span></button><button class="setting-row" data-nex="security">Конфиденциальность и безопасность <span>›</span></button><button class="setting-row danger" data-nex="logout">Выйти из аккаунта</button><p class="form-error" id="account-error" role="status"></p>');
+ modal('Мой профиль',profileView(profile)+'<div class="own-email"><span>Электронная почта</span><strong>'+esc(user?.email||'')+'</strong></div>'+'<button class="setting-row" data-nex="edit-profile">Редактировать профиль <span>›</span></button><button class="setting-row" data-nex="phone-settings">Поиск по номеру телефона <span>›</span></button><button class="setting-row" data-nex="copy-id">Скопировать @ID <span>›</span></button><button class="setting-row" data-nex="security">Конфиденциальность и безопасность <span>›</span></button><button class="setting-row danger" data-nex="logout">Выйти из аккаунта</button><p class="form-error" id="account-error" role="status"></p>');
 }
 function find(){
  if(!unlocked)return;
- modal('Новый чат','<div class="create-options"><button class="setting-row" data-nex="create-group"><span class="create-icon">+</span> Новая группа <span>›</span></button><button class="setting-row" data-nex="create-channel"><span class="create-icon">◉</span> Новый канал <span>›</span></button></div><p class="auth-note">Введите уникальный @ID пользователя NEX, чтобы написать ему.</p><form id="nex-find">'+field('ID пользователя','username','text','placeholder="@your_id" autocomplete="off" autocapitalize="none" spellcheck="false"')+submit('Найти пользователя')+'</form><div id="search-results"></div>');
+ modal('Новый чат','<div class="create-options"><button class="setting-row" data-nex="create-group"><span class="create-icon">+</span> Новая группа <span>›</span></button><button class="setting-row" data-nex="create-channel"><span class="create-icon">◉</span> Новый канал <span>›</span></button></div><button class="setting-row" data-nex="contacts">Найти по контактам <span>›</span></button><p class="auth-note">Введите уникальный @ID пользователя NEX, чтобы написать ему.</p><form id="nex-find">'+field('ID пользователя','username','text','placeholder="@your_id" autocomplete="off" autocapitalize="none" spellcheck="false"')+submit('Найти пользователя')+'</form><div id="search-results"></div>');
 }
 async function security(){
  if(!unlocked)return;
@@ -113,10 +132,10 @@ function mfaPrompt(factors){
 function passwordForm(){
  modal('Изменить пароль','<form id="nex-new-password">'+field('Новый пароль','password','password','minlength="8" autocomplete="new-password"')+field('Повторите пароль','confirm','password','minlength="8" autocomplete="new-password"')+submit('Сохранить пароль')+'</form>'+(!unlocked?alt('logout','Выйти'):alt('security','Назад')));
 }
-function renderChats(){const q=$('#chat-search').value.trim().toLowerCase(),folder=document.querySelector('.folder.active')?.dataset.action||'all';const visible=folder!=='all'?[]:chats.filter(c=>(c.person.display_name+' @'+c.person.username+' '+c.last.body).toLowerCase().includes(q));$('#real-chats').innerHTML=visible.map(c=>'<button class="chat-row real-chat '+(peer?.id===c.person.id&&root.classList.contains('dm-mode')?'selected':'')+'" data-nex="peer" data-id="'+esc(c.person.id)+'"><span class="person-avatar">'+esc(initials(c.person.display_name))+'</span><span class="chat-copy"><span class="chat-top"><span class="channel-name">'+esc(c.person.display_name)+verified(c.person)+'</span><time>'+esc(clock(c.last.created_at))+'</time></span><span class="chat-bottom"><span>'+esc((c.last.sender_id===user?.id?'Вы: ':'')+c.last.body)+'</span></span></span></button>').join('');const count=renderRoomList(folder,q);const official=!$('#channel-row').hidden;$('.count').textContent=String(visible.length+count+(official?1:0));$('#empty-search').hidden=official||visible.length+count>0}
-async function refresh(){if(!profile||!user||refreshing)return;refreshing=true;const g=generation,u=user.id;try{const {data,error:e}=await sb.from('nex_messages').select('id,sender_id,recipient_id,body,created_at').order('created_at',{ascending:false}).limit(300);if(e)throw e;if(g!==generation)return;const map=new Map();for(const m of data){const id=m.sender_id===u?m.recipient_id:m.sender_id;if(!map.has(id))map.set(id,m)}const ids=[...map.keys()];let people=[];if(ids.length){const r=await sb.from('nex_profiles').select('id,username,display_name,is_official,bio').in('id',ids);if(r.error)throw r.error;people=r.data}if(g!==generation)return;const byId=new Map(people.map(p=>[p.id,p]));chats=ids.filter(id=>byId.has(id)).map(id=>({person:byId.get(id),last:map.get(id)}));renderChats();if(peer&&root.classList.contains('dm-mode'))await messages();label('Подключено к NEX')}catch(e){if(g===generation)label('Нет связи с сервером')}finally{refreshing=false}}
+function renderChats(){const q=$('#chat-search').value.trim().toLowerCase(),folder=document.querySelector('.folder.active')?.dataset.action||'all';const visible=folder!=='all'?[]:chats.filter(c=>(c.person.display_name+' @'+c.person.username+' '+c.last.body).toLowerCase().includes(q));$('#real-chats').innerHTML=visible.map(c=>'<button class="chat-row real-chat '+(peer?.id===c.person.id&&root.classList.contains('dm-mode')?'selected':'')+'" data-nex="peer" data-id="'+esc(c.person.id)+'">'+avatar(c.person)+'<span class="chat-copy"><span class="chat-top"><span class="channel-name">'+esc(c.person.display_name)+verified(c.person)+'</span><time>'+esc(clock(c.last.created_at))+'</time></span><span class="chat-bottom"><span>'+esc((c.last.sender_id===user?.id?'Вы: ':'')+c.last.body)+'</span></span></span></button>').join('');const count=renderRoomList(folder,q);const official=!$('#channel-row').hidden;$('.count').textContent=String(visible.length+count+(official?1:0));$('#empty-search').hidden=official||visible.length+count>0}
+async function refresh(){if(!profile||!user||refreshing)return;refreshing=true;const g=generation,u=user.id;try{const {data,error:e}=await sb.from('nex_messages').select('id,sender_id,recipient_id,body,created_at').order('created_at',{ascending:false}).limit(300);if(e)throw e;if(g!==generation)return;const map=new Map();for(const m of data){const id=m.sender_id===u?m.recipient_id:m.sender_id;if(!map.has(id))map.set(id,m)}const ids=[...map.keys()];let people=[];if(ids.length){const r=await sb.from('nex_profiles').select(columns).in('id',ids);if(r.error)throw r.error;people=r.data}if(g!==generation)return;const byId=new Map(people.map(p=>[p.id,p]));chats=ids.filter(id=>byId.has(id)).map(id=>({person:byId.get(id),last:map.get(id)}));renderChats();if(peer&&root.classList.contains('dm-mode'))await messages();label('Подключено к NEX')}catch(e){if(g===generation)label('Нет связи с сервером')}finally{refreshing=false}}
 async function messages(){const p=peer,u=user,g=generation;if(!p||!u)return;const {data,error:e}=await sb.from('nex_messages').select('id,sender_id,recipient_id,body,created_at').or('and(sender_id.eq.'+u.id+',recipient_id.eq.'+p.id+'),and(sender_id.eq.'+p.id+',recipient_id.eq.'+u.id+')').order('created_at',{ascending:false}).limit(100);if(g!==generation||peer?.id!==p.id)return;if(e){$('#message-status').textContent=errText(e);return}const html=data.slice().reverse().map(m=>'<div class="private-msg '+(m.sender_id===u.id?'out':'')+'"><div class="private-bubble">'+esc(m.body)+'<time>'+esc(clock(m.created_at))+'</time></div></div>').join('')||'<div class="empty-search">Начните разговор</div>';if(html!==lastRender){const box=$('#private-scroll'),near=box.scrollHeight-box.scrollTop-box.clientHeight<140;$('#private-messages').innerHTML=html;if(near||!lastRender)box.scrollTop=box.scrollHeight;lastRender=html}}
-function openPeer(p){if(!p||!profile)return;activeRoom=null;$('#private-compose').hidden=false;$('#private-note').textContent='Личная переписка · доступ только участникам';peer=p;lastRender='';$('#message-body').value='';$('#message-status').textContent='';$('#peer-avatar').textContent=initials(p.display_name);$('#peer-name').innerHTML=esc(p.display_name)+verified(p);$('#peer-username').textContent=p.is_official?'Официальный аккаунт NEX':'@'+p.username;$('#private-messages').innerHTML='<div class="empty-search">Загрузка…</div>';root.classList.add('in-chat','dm-mode');$('#channel-row').classList.remove('selected');if(dialog.open)dialog.close();if(matchMedia('(max-width:700px)').matches&&location.hash!=='#dm')history.pushState({screen:'dm'},'','#dm');renderChats();messages()}
+function openPeer(p){if(!p||!profile)return;activeRoom=null;$('#private-compose').hidden=false;$('#private-note').textContent='Личная переписка · доступ только участникам';peer=p;lastRender='';$('#message-body').value='';$('#message-status').textContent='';$('#peer-avatar').innerHTML=avatarInner(p);$('#peer-avatar').dataset.profileColor=avatarColor(p);$('#peer-name').innerHTML=esc(p.display_name)+verified(p);$('#peer-username').textContent=p.is_official?'Официальный аккаунт NEX':'@'+p.username;$('#private-messages').innerHTML='<div class="empty-search">Загрузка…</div>';root.classList.add('in-chat','dm-mode');$('#channel-row').classList.remove('selected');if(dialog.open)dialog.close();if(matchMedia('(max-width:700px)').matches&&location.hash!=='#dm')history.pushState({screen:'dm'},'','#dm');renderChats();messages()}
 function closePeer(){peer=null;activeRoom=null;$('#private-compose').hidden=false;lastRender='';root.classList.remove('dm-mode','in-chat');$('#private-messages').textContent='';$('#message-body').value='';if(location.hash==='#dm')history.replaceState(null,'',location.pathname+location.search);renderChats()}
 
 let rooms=[],roomLast=new Map(),activeRoom=null,roomRefreshing=false,issuedCodes=null,recoveryChecked=false,qrRun=0,qrLink='',seenIncoming=new Set(),pendingTarget=null;
@@ -154,8 +173,9 @@ function recoveryForm(){
  modal('Восстановление пароля','<p class="gate-copy">Введите свой @ID и один из трёх кодов восстановления.</p><form id="nex-recover">'+field('Ваш @ID','username','text','placeholder="@your_id" autocomplete="off" autocapitalize="none"')+field('Код восстановления','code','text','autocomplete="off" autocapitalize="characters" maxlength="40" placeholder="XXXXXXXX-XXXXXXXX-XXXXXXXX-XXXXXXXX"')+field('Новый пароль','password','password','minlength="8" maxlength="72" autocomplete="new-password"')+field('Повторите пароль','confirm','password','minlength="8" maxlength="72" autocomplete="new-password"')+submit('Изменить пароль')+'</form>'+alt('login','Назад ко входу')+alt('reset','Восстановление по почте'));
 }
 async function startQR(){
+ if(handheld()){auth('login');return}
  const run=++qrRun,id=crypto.randomUUID(),scan=randomHex(24),pc=randomHex(24);
- modal('Вход по QR-коду','<p class="gate-copy">Откройте камеру телефона, на котором уже вошли в NEX. Отсканируйте QR-код и подтвердите вход. Затем введите пароль на этом устройстве.</p><div id="qr-wait" class="qr-card">Создаём код…</div><p id="account-error" class="form-error" role="alert"></p>'+alt('copy-qr','Скопировать ссылку')+alt('login','Вход по почте'));
+ modal('Вход по QR-коду','<p class="gate-copy">Откройте камеру телефона, на котором уже вошли в NEX. Отсканируйте QR-код и подтвердите вход паролем на телефоне. Затем завершите вход здесь.</p><div id="qr-wait" class="qr-card">Создаём код…</div><p id="account-error" class="form-error" role="alert"></p>'+alt('copy-qr','Скопировать ссылку')+alt('login','Вход по почте'));
  try{
   await callSecurity('pair_create',{id,scan,pc},false);if(run!==qrRun||!$('#qr-wait'))return;
   qrLink=REDIRECT+'#pair='+id+'.'+scan;
@@ -173,11 +193,30 @@ async function startQR(){
 async function showPairOrTarget(){
  if(!unlocked||issuedCodes)return;
  if(pairClaim){
-  modal('Подтвердить вход на ПК','<p class="auth-note">Подтвердите только QR-код, который открыт на вашем собственном компьютере. На компьютере также потребуется пароль и, если включена, 2FA.</p><button class="form-primary" data-nex="pair-approve">Подтвердить</button>'+alt('pair-cancel','Отменить')+'<p class="form-error" id="account-error" role="alert"></p>');return;
+  modal('Подтвердить вход на ПК','<p class="auth-note">Подтвердите только QR-код, который открыт на вашем собственном компьютере. На компьютере также потребуется пароль и, если включена, 2FA.</p><form id="nex-pair-approve">'+field('Пароль аккаунта','password','password','autocomplete="current-password" maxlength="256"')+submit('Подтвердить вход')+'</form>'+alt('pair-cancel','Отменить')+'');return;
  }
  if(pendingTarget){const target=pendingTarget;pendingTarget=null;await openTarget(target)}
 }
-function devices(){modal('Устройства и вход','<p class="auth-note">Чтобы войти с компьютера, нажмите «Вход по QR-коду» на его стартовом экране, затем отсканируйте код камерой телефона с действующим аккаунтом NEX.</p><button class="setting-row" data-nex="security">Защита аккаунта <span>›</span></button><button class="setting-row danger" data-nex="logout-other">Завершить другие сеансы</button><p class="form-error" id="account-error" role="status"></p>')}
+let scannerStream=null,scannerRun=0,scannerFrame=0;
+function stopScanner(){scannerRun=(scannerRun||0)+1;if(scannerFrame)cancelAnimationFrame(scannerFrame);scannerFrame=0;scannerStream?.getTracks().forEach(t=>t.stop());scannerStream=null}
+function parsePair(raw){try{const u=new URL(String(raw).trim());if(u.origin!==new URL(REDIRECT).origin||u.pathname!==new URL(REDIRECT).pathname)return null;const m=u.hash.match(/^#pair=([a-f0-9-]{36})\.([a-f0-9]{48})$/i);return m?{id:m[1],scan:m[2]}:null}catch{return null}}
+function acceptPair(raw){const p=parsePair(raw);if(!p){error('Это не QR-код входа NEX.');return false}pairClaim=p;stopScanner();showPairOrTarget();return true}
+async function scanQR(){
+ modal('Сканер NEX','<div class="scanner-view"><video id="scanner-video" playsinline muted></video><span></span></div><p class="auth-note" id="scan-status">Разрешите доступ к камере и наведите её на QR-код компьютера.</p><form id="nex-pair-link">'+field('Или вставьте ссылку QR-кода','link','url','placeholder="https://…"')+submit('Продолжить')+'</form>'+alt('devices','Назад'));
+ const run=scannerRun;
+ try{
+  if(!navigator.mediaDevices?.getUserMedia)throw Error('camera');
+  const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+  if(run!==scannerRun||!dialog.open){stream.getTracks().forEach(t=>t.stop());return}
+  scannerStream=stream;const video=$('#scanner-video');video.srcObject=stream;await video.play();
+  const jsQR=(await import('https://cdn.jsdelivr.net/npm/jsqr@1.4.0/+esm')).default;
+  if(run!==scannerRun)return;
+  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});let last=0;
+  const tick=t=>{if(run!==scannerRun||!dialog.open)return;if(t-last>150&&video.readyState>=2&&video.videoWidth){last=t;const scale=Math.min(1,640/video.videoWidth);canvas.width=Math.floor(video.videoWidth*scale);canvas.height=Math.floor(video.videoHeight*scale);ctx.drawImage(video,0,0,canvas.width,canvas.height);const frame=ctx.getImageData(0,0,canvas.width,canvas.height);const qr=jsQR(frame.data,frame.width,frame.height,{inversionAttempts:'dontInvert'});if(qr&&parsePair(qr.data)){acceptPair(qr.data);return}}scannerFrame=requestAnimationFrame(tick)};scannerFrame=requestAnimationFrame(tick);
+ }catch{if(run===scannerRun){stopScanner();const el=$('#scan-status');if(el)el.textContent='Камера недоступна. Можно отсканировать код обычной камерой телефона или вставить ссылку.'}}
+}
+function devices(){modal('Устройства','<div class="device-card"><span>▣</span><div><strong>Текущее устройство</strong><small>Активный сеанс</small></div></div><p class="auth-note">На компьютере откройте вход по QR-коду. С телефона отсканируйте его, затем подтвердите своим паролем.</p>'+(handheld()?'<button class="form-primary" data-nex="scan-qr">Сканировать QR-код</button>':'')+'<button class="setting-row" data-nex="security">Защита аккаунта <span>›</span></button><button class="setting-row danger" data-nex="logout-other">Завершить другие сеансы</button><p class="form-error" id="account-error" role="status"></p>')}
+
 async function notifications(){
  const p=notificationPrefs();modal('Уведомления и звуки','<div class="settings-section"><label class="switch-row"><span><strong>Звук сообщений</strong><small>Мягкий сигнал нового сообщения</small></span><input type="checkbox" data-notification="sound" '+(p.sound?'checked':'')+'></label><label class="switch-row"><span><strong>Всплывающие уведомления</strong><small>Показывать уведомление в NEX</small></span><input type="checkbox" data-notification="popups" '+(p.popups?'checked':'')+'></label><label class="switch-row"><span><strong>Предпросмотр сообщений</strong><small>Имя отправителя и текст</small></span><input type="checkbox" data-notification="preview" '+(p.preview?'checked':'')+'></label><button class="setting-row" data-nex="test-notification">Проверить звук и уведомление <span>›</span></button></div><div class="settings-section"><h3>Уведомления устройства</h3><div id="push-status" class="auth-note">Проверяем подписку…</div><button class="form-primary" data-nex="push-on">Включить push-уведомления</button><button class="form-alt" data-nex="push-off">Отключить на этом устройстве</button><p class="auth-note">На iPhone: Safari → Поделиться → На экран «Домой». Откройте NEX с иконки и нажмите «Включить push-уведомления».</p></div><p class="form-error" id="account-error" role="status"></p>');
  try{const s=await activeSubscription();if($('#push-status'))$('#push-status').textContent=s?'Уведомления устройства включены':pushSupported()?'Уведомления устройства выключены':'Для push установите NEX на главный экран iPhone.'}catch{if($('#push-status'))$('#push-status').textContent='Не удалось проверить подписку.'}
@@ -199,13 +238,37 @@ function renderRoomList(folder,q){
  $('#room-chats').innerHTML=visible.map(r=>{const m=roomLast.get(r.id);return '<button class="chat-row real-chat '+(activeRoom?.id===r.id?'selected':'')+'" data-nex="room" data-id="'+esc(r.id)+'"><span class="person-avatar '+(r.kind==='channel'?'channel-avatar':'group-avatar')+'">'+esc(initials(r.title))+'</span><span class="chat-copy"><span class="chat-top"><span class="channel-name">'+esc(r.title)+'</span><time>'+esc(clock(m?.created_at||r.created_at))+'</time></span><span class="chat-bottom"><span>'+esc(m?.body||roomLabel(r))+'</span></span></span></button>'}).join('');
  return visible.length;
 }
-function createRoom(kind){
- modal(kind==='channel'?'Создать канал':'Создать группу','<form id="nex-create-room"><input type="hidden" name="kind" value="'+kind+'">'+field('Название','title','text','maxlength="70" placeholder="Название"')+'<label class="form-field">Описание<textarea name="description" rows="3" maxlength="300" placeholder="О чём этот '+(kind==='channel'?'канал':'чат')+'?"></textarea></label><p class="auth-note">'+(kind==='channel'?'Публиковать сообщения сможет только создатель. Вы сможете добавить подписчиков по @ID.':'Все добавленные участники смогут общаться. Добавляйте друзей по @ID.')+'</p>'+submit('Создать')+'</form>'+alt('find','Назад'));
+let pickedMembers=new Map(),contactMatches=new Map(),contactDestination='chat',roomDraft=null;
+function memberPicker(){return '<label class="form-field">Добавить по @ID<textarea name="usernames" rows="2" placeholder="@alex, @maria"></textarea></label><button type="button" class="secondary-primary" data-nex="pick-contacts">Выбрать из контактов</button><div id="picked-members">'+[...pickedMembers.values()].map(p=>'<span class="member-chip">'+esc('@'+p.username)+' <button type="button" data-nex="unpick" data-id="'+esc(p.id)+'" aria-label="Убрать">×</button></span>').join('')+'</div>'}
+function createRoom(kind,resume=false){
+ if(!resume){pickedMembers.clear();roomDraft=null}
+ modal(kind==='channel'?'Создать канал':'Создать группу','<form id="nex-create-room"><input type="hidden" name="kind" value="'+kind+'">'+field('Название','title','text','maxlength="70" placeholder="Название" value="'+esc(roomDraft?.title||'')+'"')+memberPicker()+'<p class="auth-note">'+(kind==='channel'?'Публиковать сообщения сможет создатель.':'Участники смогут общаться друг с другом.')+'</p>'+submit('Создать')+'</form>'+alt('find','Назад'));
+ if(resume&&roomDraft)$('#nex-create-room [name=usernames]').value=roomDraft.usernames||'';
 }
+async function resolveMembers(raw){
+ const names=[...new Set(String(raw||'').split(/[\s,;]+/).filter(Boolean).map(normalize))];
+ if(names.length>30||names.some(n=>!validName(n)))throw {code:'bad_members'};
+ const members=new Map(pickedMembers);if(names.length){const r=await sb.from('nex_profiles').select(columns).in('username',names);if(r.error)throw r.error;const got=new Set(r.data.map(p=>p.username));const missing=names.filter(n=>!got.has(n));if(missing.length)throw {code:'missing_members',message:missing.map(n=>'@'+n).join(', ')};r.data.forEach(p=>members.set(p.id,p))}
+ members.delete(user.id);if(members.size>30)throw {code:'bad_members'};return [...members.keys()]
+}
+async function addMembers(room,ids){
+ if(!ids.length)return;const existing=await sb.from('nex_room_members').select('user_id').eq('room_id',room.id).in('user_id',ids);if(existing.error)throw existing.error;const present=new Set(existing.data.map(x=>x.user_id));const rows=ids.filter(id=>!present.has(id)).map(user_id=>({room_id:room.id,user_id}));if(rows.length){const r=await sb.from('nex_room_members').insert(rows);if(r.error)throw r.error}
+}
+function normalizePhone(v){let raw=String(v||'').trim(),n=raw.replace(/[^0-9+]/g,'');if(/^8[0-9]{10}$/.test(n))n='+7'+n.slice(1);return /^\+[1-9][0-9]{7,14}$/.test(n)?n:''}
+function contactPanel(destination='chat'){
+ contactDestination=destination;contactMatches.clear();
+ modal('Контакты NEX','<p class="auth-note">Найдите друзей, которые подтвердили свой номер и включили поиск. NEX отправляет только выбранные номера, не имена.</p><button class="form-primary" type="button" data-nex="contact-picker">Выбрать контакты телефона</button><label class="photo-pick contact-file">Импортировать файл контактов (.vcf)<input type="file" id="contact-file" accept=".vcf,text/vcard,text/x-vcard"></label><form id="nex-contacts-search"><label class="form-field">Номера телефонов<textarea name="phones" rows="3" placeholder="+7 999 123-45-67" required></textarea></label><p class="auth-note">До 30 номеров, каждый на новой строке или через запятую. Проверьте список перед поиском.</p>'+submit('Найти в NEX')+'</form><div id="contact-results"></div>'+(destination==='chat'?alt('phone-settings','Мой номер и видимость')+'<button class="form-alt" data-nex="find">Поиск по @ID</button>':alt('return-members','Вернуться к участникам')));
+}
+async function phoneSettings(){
+ modal('Поиск по телефону','<p class="auth-note">Ваш номер не отображается в профиле. Друзья, которые уже знают его, смогут найти ваш аккаунт только после подтверждения SMS и вашего согласия.</p><div id="phone-status" class="device-card">Проверяем настройки…</div><form id="nex-phone-start">'+field('Номер телефона','phone','tel','placeholder="+7 999 123-45-67" autocomplete="tel"')+'<label class="switch-row"><span>Разрешить поиск моего профиля по этому номеру после подтверждения</span><input type="checkbox" name="consent" required></label>'+submit('Отправить SMS-код')+'</form><button class="setting-row danger" data-nex="phone-hide">Отключить поиск по номеру</button>'+alt('account','Назад'));
+ try{const r=await callSecurity('contacts_status');if($('#phone-status')){const el=$('#phone-status');el.textContent=r.published?'Поиск по номеру включён':'Поиск по номеру выключен';if(r.canRestore&&!r.published)el.insertAdjacentHTML('beforeend','<button class="text-btn" data-nex="phone-show">Включить снова</button>')}}catch{if($('#phone-status'))$('#phone-status').textContent='Не удалось проверить статус'}
+}
+function returnMembers(){if(contactDestination==='create'&&roomDraft)createRoom(roomDraft.kind,true);else if(contactDestination==='invite')roomInfo(true);else find()}
+
 function openRoom(r){
  if(!r||!unlocked)return;
  peer=null;activeRoom=r;lastRender='';$('#message-body').value='';$('#message-status').textContent='';
- $('#peer-avatar').textContent=initials(r.title);$('#peer-name').textContent=r.title;$('#peer-username').textContent=roomLabel(r);
+ $('#peer-avatar').textContent=initials(r.title);delete $('#peer-avatar').dataset.profileColor;$('#peer-name').textContent=r.title;$('#peer-username').textContent=roomLabel(r);
  $('#private-note').textContent=r.kind==='channel'?'Канал · публикации создателя':'Групповая переписка';
  $('#private-compose').hidden=r.kind==='channel'&&r.owner_id!==user.id;
  $('#private-messages').innerHTML='<div class="empty-search">Загрузка…</div>';
@@ -222,7 +285,8 @@ async function roomMessages(){
  const html=q.data.slice().reverse().map(m=>{const own=m.sender_id===user.id,p=people.get(m.sender_id);return '<div class="private-msg '+(own?'out':'')+'"><div class="private-bubble">'+(!own&&r.kind==='group'?'<strong class="bubble-sender">'+esc(p?.display_name||'Участник')+verified(p)+'</strong>':'')+esc(m.body)+'<time>'+esc(clock(m.created_at))+'</time></div></div>'}).join('')||'<div class="empty-search">'+(r.kind==='channel'?'Публикаций пока нет':'Начните разговор')+'</div>';
  if(html!==lastRender){const box=$('#private-scroll'),near=box.scrollHeight-box.scrollTop-box.clientHeight<140;$('#private-messages').innerHTML=html;if(near||!lastRender)box.scrollTop=box.scrollHeight;lastRender=html}
 }
-async function roomInfo(){
+async function roomInfo(resume=false){
+ if(!resume){pickedMembers.clear();roomDraft=null}
  const r=activeRoom;if(!r)return;
  modal(roomLabel(r),'<p class="auth-note">Загрузка участников…</p>');
  try{
@@ -230,7 +294,8 @@ async function roomInfo(){
   const ids=m.data.map(x=>x.user_id);let people=[];if(ids.length){const q=await sb.from('nex_profiles').select(columns).in('id',ids);if(q.error)throw q.error;people=q.data}
   if(activeRoom?.id!==r.id||!dialog.open)return;
   const owner=r.owner_id===user.id;
-  modal(roomLabel(r),'<div class="modal-center"><div class="person-avatar profile-avatar" style="margin:auto">'+esc(initials(r.title))+'</div><h3>'+esc(r.title)+'</h3><p>'+people.length+' участник(ов)</p></div><p class="auth-note">'+esc(r.description||'')+'</p>'+(owner?'<form id="nex-room-invite">'+field('Добавить по @ID','username','text','placeholder="@username" autocomplete="off" autocapitalize="none"')+submit('Добавить участника')+'</form>':'')+'<div class="settings-section"><h3>Участники</h3>'+people.map(p=>'<div class="member-row"><span class="person-avatar">'+esc(initials(p.display_name))+'</span><span><strong>'+esc(p.display_name)+verified(p)+'</strong><small>@'+esc(p.username)+(p.id===r.owner_id?' · Создатель':'')+'</small></span>'+(owner&&p.id!==r.owner_id?'<button class="danger" data-nex="room-remove" data-id="'+esc(p.id)+'">Удалить</button>':'')+'</div>').join('')+'</div>'+(!owner?'<button class="setting-row danger" data-nex="room-leave">Покинуть '+(r.kind==='channel'?'канал':'группу')+'</button>':'')+'<p class="form-error" id="account-error" role="status"></p>');
+  modal(roomLabel(r),'<div class="modal-center"><div class="person-avatar profile-avatar" style="margin:auto">'+esc(initials(r.title))+'</div><h3>'+esc(r.title)+'</h3><p>'+people.length+' участник(ов)</p></div>'+(r.description?'<p class="auth-note">'+esc(r.description)+'</p>':'')+''+(owner?'<form id="nex-room-invite">'+memberPicker()+submit('Добавить участников')+'</form>':'')+'<div class="settings-section"><h3>Участники</h3>'+people.map(p=>'<div class="member-row">'+avatar(p)+'<span><strong>'+esc(p.display_name)+verified(p)+'</strong><small>@'+esc(p.username)+(p.id===r.owner_id?' · Создатель':'')+'</small></span>'+(owner&&p.id!==r.owner_id?'<button class="danger" data-nex="room-remove" data-id="'+esc(p.id)+'">Удалить</button>':'')+'</div>').join('')+'</div>'+(!owner?'<button class="setting-row danger" data-nex="room-leave">Покинуть '+(r.kind==='channel'?'канал':'группу')+'</button>':'')+(owner?'':'<p class="form-error" id="account-error" role="status"></p>'));
+  if(resume&&roomDraft&&$('#nex-room-invite'))$('#nex-room-invite [name=usernames]').value=roomDraft.usernames||'';
  }catch(e){error(errText(e))}
 }
 async function openTarget(target){
@@ -283,7 +348,7 @@ async function syncSession(session){
   if(!profile){profileForm();return}
   $('#gate-content').textContent='';setAccess(true);
   if(!matchMedia('(max-width:700px)').matches)root.classList.add('in-chat');
-  $('#account-btn').innerHTML=esc('@'+profile.username)+verified(profile);
+  $('#account-btn').innerHTML=esc('@'+profile.username)+verified(profile);root.dataset.profileName=profile.display_name;root.dataset.profileId='@'+profile.username;root.dataset.profileAvatar=safeAvatar(profile);root.dataset.profileColor=avatarColor(profile);
   label('Подключено к NEX');renderChats();
   const id=user.id;
   channel=sb.channel('nex-'+id+'-'+g)
@@ -342,7 +407,17 @@ document.addEventListener('click',async e=>{
    case'recover':recoveryForm();break;
    case'qr':await startQR();break;
    case'copy-qr':if(qrLink)await navigator.clipboard.writeText(qrLink);break;
-   case'pair-approve':if(pairClaim){await callSecurity('pair_approve',pairClaim);pairClaim=null;modal('Устройство подтверждено','<p class="auth-note">Теперь введите пароль на компьютере.</p>'+alt('close','Готово'))}break;
+   case'scan-qr':await scanQR();break;
+   case'contacts':contactPanel();break;
+   case'phone-settings':await phoneSettings();break;
+   case'phone-hide':await callSecurity('contacts_hide');await phoneSettings();break;
+   case'phone-show':await callSecurity('contacts_show');await phoneSettings();break;
+   case'contact-picker':{if(!navigator.contacts?.select){error('Этот браузер не предоставляет телефонную книгу. Импортируйте .vcf или введите номера вручную.');break}try{const list=await navigator.contacts.select(['tel'],{multiple:true});const numbers=[...new Set(list.flatMap(p=>p.tel||[]).map(normalizePhone).filter(Boolean))].slice(0,30);if($('#nex-contacts-search'))$('#nex-contacts-search [name=phones]').value=numbers.join('\n')}catch{error('Выбор контактов отменён или недоступен.')}break}
+   case'pick-contacts':{const f=b.closest('form');roomDraft={kind:f.elements.kind?.value,title:f.elements.title?.value,usernames:f.elements.usernames?.value};contactPanel(f.id==='nex-create-room'?'create':'invite');break}
+   case'unpick':pickedMembers.delete(b.dataset.id);b.closest('.member-chip')?.remove();break;
+   case'return-members':returnMembers();break;
+   case'contact-open':{const p=contactMatches.get(b.dataset.id);if(p)openPeer(p);break}
+   case'contact-pick':{const p=contactMatches.get(b.dataset.id);if(p){if(pickedMembers.has(p.id)){pickedMembers.delete(p.id);b.textContent='Выбрать'}else if(pickedMembers.size<30){pickedMembers.set(p.id,p);b.textContent='Убрать'}}break}
    case'pair-cancel':pairClaim=null;dialog.close();break;
    case'recovery-codes':await recoveryPanel();break;
    case'regenerate-codes':modal('Новые коды восстановления','<p class="auth-note">Новые три кода аннулируют все прежние. Для подтверждения введите пароль аккаунта.</p><form id="nex-regenerate">'+field('Текущий пароль','password','password','autocomplete="current-password"')+submit('Создать новые коды')+'</form>'+alt('recovery-codes','Отмена'));break;
@@ -408,16 +483,30 @@ document.addEventListener('submit',async e=>{
    if(d.get('password')!==d.get('confirm')){error('Пароли не совпадают.');return}
    await callSecurity('recover',{username:normalize(d.get('username')),code:d.get('code'),password:d.get('password')},false);
    modal('Пароль изменён','<p class="auth-note">Код использован. Войдите с новым паролем. Если была подключена 2FA, потребуется код из Authenticator.</p>'+alt('login','Войти'));
+  }else if(form.id==='nex-pair-approve'){
+   if(!pairClaim)return;await callSecurity('pair_approve',{...pairClaim,password:d.get('password')});pairClaim=null;modal('Устройство подтверждено','<p class="auth-note">Теперь завершите вход на компьютере паролем и 2FA, если она включена.</p>'+alt('close','Готово'));
+  }else if(form.id==='nex-pair-link'){
+   acceptPair(d.get('link'));
+  }else if(form.id==='nex-phone-start'){
+   const phone=normalizePhone(d.get('phone'));if(!phone||!d.has('consent')){error('Введите номер с международным кодом и подтвердите согласие.');return}
+   const r=await sb.auth.updateUser({phone});if(r.error)throw r.error;
+   modal('Подтвердите номер','<p class="auth-note">Введите SMS-код, отправленный на '+esc(phone)+'. Только после этого профиль станет доступен для поиска по номеру.</p><form id="nex-phone-confirm"><input type="hidden" name="phone" value="'+esc(phone)+'">'+codeField()+submit('Подтвердить номер')+'</form>'+alt('phone-settings','Назад'));
+  }else if(form.id==='nex-phone-confirm'){
+   await callSecurity('contacts_confirm',{phone:d.get('phone'),code:d.get('code')});await phoneSettings();
+  }else if(form.id==='nex-contacts-search'){
+   const raw=String(d.get('phones')).split(/[\n,;]+/).map(x=>x.trim()).filter(Boolean),numbers=[...new Set(raw.map(normalizePhone))];
+   if(!numbers.length||numbers.includes('')||numbers.length>30){error('Введите до 30 действительных номеров с международным кодом.');return}
+   const r=await callSecurity('contacts_lookup',{phones:numbers});contactMatches=new Map((r.people||[]).map(p=>[p.id,p]));
+   $('#contact-results').innerHTML=contactMatches.size?[...contactMatches.values()].map(p=>'<div class="member-row">'+avatar(p)+'<span><strong>'+esc(p.display_name)+verified(p)+'</strong><small>@'+esc(p.username)+'</small></span><button type="button" class="text-btn" data-nex="'+(contactDestination==='chat'?'contact-open':'contact-pick')+'" data-id="'+esc(p.id)+'">'+(contactDestination==='chat'?'Написать':pickedMembers.has(p.id)?'Убрать':'Выбрать')+'</button></div>').join(''):'<p class="empty-search">Среди выбранных номеров никто не найден.</p>';
   }else if(form.id==='nex-create-room'){
-   const kind=d.get('kind'),title=String(d.get('title')).trim(),description=String(d.get('description')).trim();
-   if(!title||!['group','channel'].includes(kind))return;
-   const r=await sb.from('nex_rooms').insert({kind,title,description}).select().single();if(r.error)throw r.error;
-   rooms.unshift(r.data);openRoom(r.data);refreshRooms();
+   const kind=d.get('kind'),title=String(d.get('title')).trim();if(!title||!['group','channel'].includes(kind))return;
+   const ids=await resolveMembers(d.get('usernames'));
+   const r=await sb.from('nex_rooms').insert({kind,title,description:''}).select().single();if(r.error)throw r.error;
+   rooms.unshift(r.data);
+   try{await addMembers(r.data,ids)}catch(e){openRoom(r.data);notice('Группа создана','Не удалось добавить всех участников. Добавьте их в информации о чате.',()=>roomInfo(),{quiet:true});refreshRooms();return}
+   pickedMembers.clear();roomDraft=null;openRoom(r.data);refreshRooms();
   }else if(form.id==='nex-room-invite'){
-   if(!activeRoom||activeRoom.owner_id!==user.id)return;
-   const name=normalize(d.get('username'));if(!validName(name)){error('Введите правильный @ID');return}
-   const r=await sb.from('nex_profiles').select('id').eq('username',name).maybeSingle();if(r.error)throw r.error;if(!r.data){error('Пользователь не найден.');return}
-   const m=await sb.from('nex_room_members').insert({room_id:activeRoom.id,user_id:r.data.id});if(m.error)throw m.error;await roomInfo();
+   if(!activeRoom||activeRoom.owner_id!==user.id)return;const ids=await resolveMembers(d.get('usernames'));if(!ids.length){error('Выберите хотя бы одного пользователя.');return}await addMembers(activeRoom,ids);pickedMembers.clear();roomDraft=null;await roomInfo();
   }else if(form.id==='nex-reset'){
    const r=await sb.auth.resetPasswordForEmail(String(d.get('email')).trim(),{redirectTo:REDIRECT});if(r.error)throw r.error;
    modal('Проверьте почту','<p class="auth-note">Если аккаунт существует, придёт ссылка для восстановления пароля.</p>'+alt('login','Ко входу'));
@@ -427,10 +516,11 @@ document.addEventListener('submit',async e=>{
    recovering=false;await syncSession(await currentSession());if(unlocked)modal('Пароль изменён','<p class="auth-note">Новый пароль сохранён.</p>'+alt('account','Мой профиль'));
   }else if(form.id==='nex-profile'){
    if(!user)return;
-   const values={display_name:String(d.get('display_name')).trim(),username:normalize(d.get('username')),bio:String(d.get('bio')||'').trim()};
+   const values={display_name:String(d.get('display_name')).trim(),username:normalize(d.get('username')),bio:String(d.get('bio')||'').trim(),status_text:String(d.get('status_text')||'').trim(),profile_color:String(d.get('profile_color')||'violet')};
+   if(d.has('remove_avatar'))values.avatar_url='';else if(d.get('avatar_file')?.size)values.avatar_url=await encodeAvatar(d.get('avatar_file'));
    if(!validName(values.username)||!values.display_name){error('Укажите имя и допустимый уникальный @ID.');return}
    const r=profile?await sb.from('nex_profiles').update(values).eq('id',user.id):await sb.from('nex_profiles').insert(values);
-   if(r.error)throw r.error;await syncSession(await currentSession());
+   if(r.error)throw r.error;await syncSession(await currentSession());if(unlocked&&!issuedCodes)account();
   }else if(form.id==='nex-mfa'||form.id==='nex-enroll'){
    const factorId=form.id==='nex-enroll'?enrollment?.id:(d.get('factor')||mfaFactor);
    if(!factorId)return;const code=String(d.get('code')).trim();if(!/^\d{6}$/.test(code)){error('Введите 6 цифр.');return}
@@ -442,7 +532,7 @@ document.addEventListener('submit',async e=>{
    if(!validName(name)){error('Введите точный @ID пользователя.');return}
    const r=await sb.from('nex_profiles').select(columns).eq('username',name).neq('id',user.id).maybeSingle();if(r.error)throw r.error;
    found=r.data;if(!found){error('Пользователь не найден.');return}
-   $('#search-results').innerHTML='<button class="search-result" type="button" data-nex="found"><span class="person-avatar">'+esc(initials(found.display_name))+'</span><span><strong>'+esc(found.display_name)+verified(found)+'</strong><small>@'+esc(found.username)+'</small></span><span class="search-write">Написать ›</span></button>';
+   $('#search-results').innerHTML='<button class="search-result" type="button" data-nex="found">'+avatar(found)+'<span><strong>'+esc(found.display_name)+verified(found)+'</strong><small>@'+esc(found.username)+'</small></span><span class="search-write">Написать ›</span></button>';
   }else if(form.id==='message-form'){
    const p=peer,u=user,room=activeRoom,body=$('#message-body').value.trim();if((!p&&!room)||!u||!profile||!body)return;
    if(room){const res=await sb.from('nex_room_messages').insert({id:crypto.randomUUID(),room_id:room.id,body});if(res.error)throw res.error;if(activeRoom?.id===room.id){$('#message-body').value='';await roomMessages()}refreshRooms();return}
@@ -456,9 +546,13 @@ document.addEventListener('submit',async e=>{
 $('#chat-search').addEventListener('input',()=>{if(unlocked)renderChats()});
 dialog.addEventListener('click',e=>{if(e.target===dialog&&!enrollment&&!issuedCodes)dialog.close()});
 dialog.addEventListener('cancel',e=>{if(enrollment||issuedCodes)e.preventDefault()});
-dialog.addEventListener('close',()=>{if(!dialog.open)$('#account-content').textContent=''});
+dialog.addEventListener('close',()=>{if(!dialog.open){stopScanner();$('#account-content').textContent=''}});
 window.addEventListener('popstate',()=>{if((peer||activeRoom)&&location.hash!=='#dm')closePeer()});
 $('#message-body').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&matchMedia('(pointer:fine)').matches){e.preventDefault();$('#message-form').requestSubmit()}});
 document.addEventListener('change',e=>{const name=e.target.dataset.notification;if(!name)return;const prefs=notificationPrefs();prefs[name]=e.target.checked;saveNotificationPrefs(prefs);if(name==='preview')syncPushPrefs(callPush,prefs).catch(()=>{})});
 navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.type==='nex-open'&&typeof e.data.target==='string'){if(unlocked)openTarget(e.data.target);else pendingTarget=e.data.target}});
+document.addEventListener('change',async e=>{
+ if(e.target.id==='avatar-file'&&e.target.files?.[0]){try{const value=await encodeAvatar(e.target.files[0]);const a=$('.profile-editor .person-avatar');if(a)a.innerHTML='<img alt="" src="'+esc(value)+'">'}catch{error('Не удалось прочитать изображение. Выберите JPG или PNG.')}}
+ if(e.target.id==='contact-file'&&e.target.files?.[0]){try{const file=e.target.files[0];if(file.size>2000000)throw Error('size');const raw=(await file.text()).replace(/\r?\n[ \t]/g,'');const nums=[...new Set(raw.split(/\r?\n/).filter(l=>/^(?:[^:;]+\.)?TEL(?:[;:]|$)/i.test(l)).map(l=>normalizePhone(l.slice(l.indexOf(':')+1).replace(/^tel:/i,'')) ).filter(Boolean))].slice(0,30);const field=$('#nex-contacts-search [name=phones]');if(field)field.value=nums.join('\n');if(!nums.length)error('В файле не найдены номера в международном формате.')}catch{error('Не удалось прочитать файл контактов. Максимальный размер 2 МБ.')}}
+});
 boot();

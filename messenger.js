@@ -1,23 +1,35 @@
-import {packs,poses,stickerLabel,stickerArt,renderSticker,isSticker} from './stickers.js?v=100';
-import {badge} from './identity.js?v=100';
-import {posts,replacePosts} from './news.js?v=100';
-import {notificationPrefs,saveNotificationPrefs,notice,incoming,playTone,activeSubscription,pushSupported,enablePush,disablePush,syncPushPrefs,randomHex,qrImage} from './extras.js?v=100';
+import {locale,t as ui} from './languages.js?v=110';
+import {sym,selectMedia,closePicker,hint,lens,deviceInfo,recorderOptions} from './capture.js?v=110';
+import {packs,poses,stickerLabel,stickerArt,renderSticker,isSticker} from './stickers.js?v=110';
+import {badge} from './identity.js?v=110';
+import {posts,replacePosts} from './news.js?v=110';
+import {notificationPrefs,saveNotificationPrefs,notice,incoming,playTone,activeSubscription,pushSupported,enablePush,disablePush,syncPushPrefs,randomHex,qrImage} from './extras.js?v=110';
 
 const $=s=>document.querySelector(s), root=$('#app'), gate=$('#gate'), dialog=$('#account-dialog');
 const URL_BASE='https://gngipfezkloewlwmpqer.supabase.co', KEY='sb_publishable_1PG7y_l63ZoGZD56wIkd7g_63V-E0uJ';
 const REDIRECT='https://martinmefik1.github.io/NEX/';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let sb,user=null,profile=null,peer=null,chats=[],channel=null,generation=0,busy=false,refreshing=false,lastRender='',unlocked=false,found=null,mfaFactor=null,enrollment=null,recovering=false;
-const columns='id,username,display_name,is_official,bio,status_text,profile_color,avatar_url';
+const columns='id,username,display_name,is_official,bio,status_text,profile_color,avatar_url,city,occupation,website';
 const handheld=()=>matchMedia('(max-width:700px)').matches||/iPhone|iPod|Android.*Mobile/i.test(navigator.userAgent);
 const safeAvatar=p=>/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(p?.avatar_url||'')?p.avatar_url:'';
-const avatarColor=p=>['violet','blue','teal','rose','amber','slate'].includes(p?.profile_color)?p.profile_color:'violet';
+const shades={violet:'Фиолетовый',blue:'Синий',teal:'Бирюзовый',rose:'Розовый',amber:'Янтарный',slate:'Графит',coral:'Коралловый',lime:'Лаймовый',plum:'Сливовый'};
+const hex=v=>/^#[0-9a-f]{6}$/.test(v);
+const avatarColor=p=>Object.hasOwn(shades,p?.profile_color)||hex(p?.profile_color)?p.profile_color:'violet';
+function colorAttr(p){
+ const c=avatarColor(p);
+ return 'data-profile-color="'+c+'"'+(hex(c)?' style="--user-color:'+c+'"':'')
+}
+function setProfileColor(el,c){
+ el.dataset.profileColor=c;
+ if(hex(c))el.style.setProperty('--user-color',c);else el.style.removeProperty('--user-color')
+}
 const avatarInner=p=>safeAvatar(p)?'<img alt="" src="'+esc(safeAvatar(p))+'">':esc(initials(p?.display_name));
-const avatar=(p,cls='')=>'<span class="person-avatar '+cls+'" data-profile-color="'+avatarColor(p)+'">'+avatarInner(p)+'</span>';
+const avatar=(p,cls='')=>'<span class="person-avatar '+cls+'" '+colorAttr(p)+'>'+avatarInner(p)+'</span>';
 const verified=p=>p?.is_official===true?badge('Официальный аккаунт NEX'):'';
 const initials=n=>String(n||'?').trim().slice(0,1).toUpperCase();
-const profileView=p=>'<div class="profile-hero" data-profile-color="'+avatarColor(p)+'">'+avatar(p,'profile-avatar')+'<h3 class="profile-name">'+esc(p.display_name)+verified(p)+'</h3><p>@'+esc(p.username)+'</p>'+(p.status_text?'<span class="profile-status">'+esc(p.status_text)+'</span>':'')+(p.is_official?'<div class="official-caption">Официальный аккаунт NEX</div>':'')+'</div>'+(p.bio?'<div class="profile-detail"><small>О себе</small><p>'+esc(p.bio)+'</p></div>':'');
-const clock=t=>new Date(t).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+const profileView=p=>'<div class="profile-hero" '+colorAttr(p)+'>'+avatar(p,'profile-avatar')+'<h3 class="profile-name">'+esc(p.display_name)+verified(p)+'</h3><p>@'+esc(p.username)+'</p>'+(p.status_text?'<span class="profile-status">'+esc(p.status_text)+'</span>':'')+(p.is_official?'<div class="official-caption">Официальный аккаунт NEX</div>':'')+'</div>'+(p.bio?'<div class="profile-detail"><small>О себе</small><p>'+esc(p.bio)+'</p></div>':'');
+const clock=t=>new Date(t).toLocaleTimeString(locale(),{hour:'2-digit',minute:'2-digit'});
 const normalize=v=>String(v||'').trim().replace(/^@/,'').toLowerCase();
 const validName=v=>/^[a-z0-9_]{3,24}$/.test(v)&&!['nex','nex_official','admin','support','nex_support'].includes(v);
 function errText(e){
@@ -46,6 +58,7 @@ function setAccess(allowed){
  root.hidden=!allowed;root.inert=!allowed;
  gate.hidden=allowed;
  if(!allowed){
+   closePicker();clearStory();
    for(const k of ['profileName','profileId','profileAvatar','profileColor','profileOfficial','officialPublisher'])delete root.dataset[k];
    $('#nex-notice').hidden=true;photoCache.clear();replacePosts([]);officialSnapshot='';officialReady=false;officialRevision++;window.dispatchEvent(new CustomEvent('nex:channel-update',{detail:{state:'loading'}}));
    if(dialog.open)dialog.close();
@@ -56,6 +69,7 @@ function setAccess(allowed){
  }
 }
 function modal(title,body){
+ clearStory();dialog.dataset.page=title;
  document.body.classList.remove('warming');
  stopScanner();
  if(unlocked){dialog.dataset.screen=title==='Мой профиль'||title==='Редактировать профиль'?'profile':'detail';dialog.dataset.locked=String(!!issuedCodes||!!enrollment)}
@@ -76,7 +90,7 @@ function modal(title,body){
 const field=(label,name,type,extra='')=>'<label class="form-field">'+label+'<input name="'+name+'" type="'+type+'" '+extra+' required></label>';
 const submit=t=>'<button class="form-primary" type="submit">'+t+'</button><p class="form-error" id="account-error" role="alert"></p>';
 const alt=(action,title)=>'<button type="button" class="form-alt" data-nex="'+action+'">'+title+'</button>';
-const idField=(v='')=>'<label class="form-field">Уникальный @ID<div class="username-input"><span>@</span><input name="username" type="text" pattern="[a-zA-Z0-9_]{3,24}" maxlength="24" autocapitalize="none" spellcheck="false" autocomplete="off" placeholder="your_id" value="'+esc(v)+'" required></div></label><p class="auth-note">От 3 до 24 символов: латинские буквы, цифры и _ . Другие пользователи смогут найти вас по этому ID.</p>';
+const idField=(v='')=>'<label class="form-field">Уникальный @ID<div class="username-input"><span>@</span><input name="username" type="text" pattern="[a-zA-Z0-9_]{3,24}" maxlength="24" autocapitalize="none" spellcheck="false" autocomplete="off" placeholder="your_id" value="'+esc(v)+'" required></div></label><p class="auth-note">По этому ID вас найдут в поиске. Используйте от 3 до 24 латинских букв, цифр или знаков подчёркивания.</p>';
 const codeField=()=>field('Код подтверждения','code','text','inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000"');
 const authEmail='autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="name@example.com"';
 function welcome(){
@@ -111,7 +125,57 @@ function auth(mode='login',prefill=''){qrRun++;
 }
 const statuses=['На связи','На работе','За рулём','На учёбе','В наушниках','Отвечу позже','Не беспокоить','В отпуске','Без статуса'];
 function profileForm(edit=false){
- modal(edit?'Редактировать профиль':'Завершите регистрацию','<form id="nex-profile"><div class="profile-editor" data-profile-color="'+avatarColor(profile)+'">'+avatar(profile,'profile-avatar')+'<label class="photo-pick">Выбрать фото<input type="file" id="avatar-file" name="avatar_file" accept="image/*"></label><label class="profile-remove"><input type="checkbox" name="remove_avatar"> Удалить фото</label></div>'+field('Имя','display_name','text','maxlength="60" autocomplete="nickname" value="'+esc(profile?.display_name||'')+'"')+idField(profile?.username||'')+'<label class="form-field">Статус<input name="status_text" maxlength="60" placeholder="Например: На связи" value="'+esc(profile?.status_text||'')+'"></label><div class="status-picks">'+statuses.map(t=>'<button type="button" data-nex="pick-status" data-value="'+esc(t==='Без статуса'?'':t)+'">'+esc(t)+'</button>').join('')+'</div><label class="form-field">О себе<textarea name="bio" maxlength="180" rows="3" placeholder="Расскажите о себе">'+esc(profile?.bio||'')+'</textarea></label><div class="form-field">Цвет профиля<div class="profile-colors">'+['violet','blue','teal','rose','amber','slate'].map(c=>'<label class="color-pick" data-profile-color="'+c+'"><input type="radio" name="profile_color" value="'+c+'" '+(avatarColor(profile)===c?'checked':'')+'><span></span></label>').join('')+'</div></div>'+submit('Сохранить профиль')+'</form>'+(!edit?alt('logout','Выйти из аккаунта'):''));
+ const color=avatarColor(profile),custom=hex(color)?color:'#ff6b45';
+ const input=(key,title,max,type='text')=>'<label class="form-field">'+title+'<input type="'+type+'" maxlength="'+max+'" name="'+key+'" value="'+esc(profile?.[key])+'" '+(type==='url'?'placeholder="https://"':'')+'></label>';
+ const phone=edit?'<fieldset class="profile-extra" disabled><legend>Контактный номер</legend><input type="tel" autocomplete="tel" name="contact" maxlength="24" placeholder="+7 999 000 00 00" aria-label="Контактный номер"><label class="switch-row"><strong>Показывать номер</strong><input type="checkbox" name="show_phone"></label><p class="auth-note">Если включить, номер увидят все пользователи NEX в профиле и карточках контакта. Для входа он не используется.</p></fieldset>':'';
+ modal(edit?'Редактировать профиль':'Завершите регистрацию',
+  '<form id="nex-profile"><div class="profile-editor" '+colorAttr(profile)+'>'+avatar(profile,'profile-avatar')+
+  '<button class="photo-pick" type="button" data-photo-for="avatar">'+sym('camera')+' Выбрать фото</button>'+
+  '<label class="profile-remove"><input type="checkbox" name="remove_avatar"> Удалить фото</label></div>'+
+  '<div class="color-section"><strong>Цвет профиля</strong><div class="profile-colors">'+Object.entries(shades).map(([v,label])=>'<label class="color-pick" data-profile-color="'+v+'"><input aria-label="'+label+'" type="radio" name="profile_color" value="'+v+'" '+(v===color?'checked':'')+'><span></span></label>').join('')+
+  '</div><div class="own-color"><label><input type="color" name="custom_color" value="'+custom+'">Свой цвет</label><input type="text" name="hex_color" aria-label="HEX" maxlength="7" spellcheck="false" value="'+custom+'"></div></div>'+
+  field('Имя','display_name','text','maxlength="60" autocomplete="nickname" value="'+esc(profile?.display_name)+'"')+idField(profile?.username||'')+
+  input('status_text','Статус',60)+'<div class="status-picks">'+statuses.map(t=>'<button type="button" data-nex="pick-status" data-value="'+esc(t==='Без статуса'?'':t)+'">'+esc(t)+'</button>').join('')+'</div>'+
+  '<label class="form-field">О себе<textarea name="bio" maxlength="180" rows="3" placeholder="Расскажите о себе">'+esc(profile?.bio)+'</textarea></label>'+
+  input('city','Город',60)+input('occupation','Чем занимаюсь',80)+input('website','Сайт',240,'url')+phone+submit('Сохранить профиль')+'</form>'+(!edit?alt('logout','Выйти из аккаунта'):''));
+ const form=$('#nex-profile');
+ form.elements.hex_color.onblur=e=>{
+  if(!hex(e.target.value.toLowerCase())){e.target.value=form.elements.custom_color.value;hint('Укажите шесть цифр или букв от A до F после #')}
+ };
+ function pick(c){
+  const area=form.querySelector('.own-color');
+  area.classList.toggle('selected',hex(c));form.dataset.color=c;
+  if(hex(c)){form.elements.profile_color.forEach(el=>el.checked=false);form.elements.custom_color.value=c}
+  form.querySelectorAll('.profile-editor,.profile-editor .person-avatar').forEach(el=>setProfileColor(el,c));
+ }
+ pick(color);
+ form.elements.custom_color.oninput=e=>{form.elements.hex_color.value=e.target.value;pick(e.target.value)};
+ form.elements.hex_color.oninput=e=>{
+  let c=e.target.value.toLowerCase();
+  if(/^[0-9a-f]{6}$/.test(c)){c='#'+c;e.target.value=c}
+  if(hex(c))pick(c)
+ };
+ form.onchange=e=>{if(e.target.name==='profile_color'){pick(e.target.value);form.elements.hex_color.value=form.elements.custom_color.value}};
+ if(edit)readNumber(profile.id,form)
+}
+async function readNumber(id,node){
+ if(!node)return;
+ const r=await sb.from('nex_card_numbers').select('number_text,visible').eq('actor',id).maybeSingle();
+ if(!node.isConnected)return;
+ if(node.tagName==='FORM'){
+  if(r.error){node.querySelector('.profile-extra .auth-note').textContent='Не удалось загрузить номер. Откройте профиль ещё раз.';return}
+  node.elements.contact.value=r.data?.number_text||'';
+  node.elements.show_phone.checked=!!r.data?.visible;
+  node.querySelector('.profile-extra').disabled=false
+ }else if(r.data?.visible&&r.data.number_text){
+  node.hidden=false;node.querySelector('span').textContent=r.data.number_text
+ }
+}
+function profileDetails(p){
+ const items=[['Город',p.city],['Чем занимаюсь',p.occupation]];
+ let web='';
+ try{const u=new URL(p.website);if(u.protocol==='https:'&&!u.username&&!u.password)web='<a rel="noopener noreferrer nofollow" target="_blank" href="'+esc(u.href)+'">'+esc(u.host+u.pathname)+'</a>'}catch{}
+ return '<div class="profile-details">'+items.filter(x=>x[1]).map(([label,v])=>'<div><small>'+label+'</small><span>'+esc(v)+'</span></div>').join('')+(web?'<div><small>Сайт</small>'+web+'</div>':'')+'<div hidden class="card-phone"><small>Контактный номер</small><span dir="ltr"></span></div></div>'
 }
 async function encodeAvatar(file){
  if(!file?.size||file.size>52428800||!file.type.startsWith('image/'))throw {code:'bad_photo'};
@@ -141,11 +205,12 @@ function showProfile(p){
  if(!unlocked||!p)return;
  shownProfile=p;feedRows=[];const own=p.id===user.id,run=++profileRun;
  const actions='<div class="profile-actions">'+(own?lineButton('edit','Изменить','edit'):lineButton('write','Написать','chat'))+lineButton('link','Ссылка','copy')+lineButton('share','Поделиться','forward')+lineButton('qr','QR-код','qr')+'</div>';
- modal(own?'Мой профиль':'Профиль',profileView(p)+actions+
+ modal(own?'Мой профиль':'Профиль',profileView(p)+actions+profileDetails(p)+
  (own?'<div class="publish-actions"><button data-social="post">＋ Пост</button><button data-social="story">＋ История</button></div>':'')+
  '<div id="feed" aria-live="polite"><div class="shine"></div></div>'+
  (own?'<div class="own-email">Почта видна только вам<strong style="display:block">'+esc(user.email)+'</strong></div><button class="setting-row" data-nex="copy-id">Скопировать @ID</button>':'')+
  '<p class="form-error" id="account-error" role="status"></p>');
+ readNumber(p.id,$('.card-phone'));
  const hero=$('.profile-hero');
  if(hero&&onlinePeople.has(p.id))hero.classList.add('present');
  fetchFeed(p,run)
@@ -154,13 +219,13 @@ async function fetchFeed(p,run){
  const target=$('#feed'),own=p.id===user.id;
  let limit=18;
  async function render(){
-  const {data,error:e}=await sb.from('nex_feed').select('id,author,body,story,created_at,has_photo').eq('author',p.id).order('story',{ascending:false}).order('created_at',{ascending:false}).limit(limit+1);
+  const {data,error:e}=await sb.from('nex_feed').select('id,author,body,story,created_at,has_photo,clip').eq('author',p.id).order('story',{ascending:false}).order('created_at',{ascending:false}).limit(limit+1);
   if(run!==profileRun||!target.isConnected)return;
   if(e){target.innerHTML='<button data-social="return">Не удалось загрузить. Повторить</button>';return}
   feedRows=data.slice(0,limit);
   const stories=feedRows.filter(x=>x.story),posts=feedRows.filter(x=>!x.story);
-  target.innerHTML=(stories.length?'<h3>Истории</h3><div class="story-row">'+stories.map(x=>'<button class="story-tile" data-story="'+x.id+'" data-profile-color="'+avatarColor(p)+'"><span>'+esc(x.body||'Фото')+'</span></button>').join('')+'</div>':'')+
-   '<h3>Публикации</h3>'+(posts.map(x=>'<article class="feed-post"><div><time>'+new Date(x.created_at).toLocaleString('ru-RU',{dateStyle:'medium',timeStyle:'short'})+'</time>'+(own?'<button data-drop="'+x.id+'" aria-label="Удалить пост">'+glyph('delete')+'</button>':'')+'</div>'+(x.has_photo?'<img loading="lazy" alt="Фото поста" data-feed="'+x.id+'">':'')+'<p>'+esc(x.body)+'</p></article>').join('')||'<p class="auth-note">Публикаций пока нет</p>')+(data.length>limit?'<button class="form-alt" id="feed-more">Показать ещё</button>':'');
+  target.innerHTML=(stories.length?'<h3>Истории</h3><div class="story-row">'+stories.map(x=>'<button class="story-tile" data-story="'+x.id+'" '+colorAttr(p)+'><span>'+(x.clip?sym('video'):'')+esc(x.body||(x.clip?'Видео':'Фото'))+'</span></button>').join('')+'</div>':'')+
+   '<h3>Публикации</h3>'+(posts.map(x=>'<article class="feed-post"><div><time>'+new Date(x.created_at).toLocaleString(locale(),{dateStyle:'medium',timeStyle:'short'})+'</time>'+(own?'<button data-drop="'+x.id+'" aria-label="Удалить пост">'+glyph('delete')+'</button>':'')+'</div>'+(x.has_photo?'<img loading="lazy" alt="Фото поста" data-feed="'+x.id+'">':'')+'<p>'+esc(x.body)+'</p></article>').join('')||'<p class="auth-note">Публикаций пока нет</p>')+(data.length>limit?'<button class="form-alt" id="feed-more">Показать ещё</button>':'');
   if($('#feed-more'))$('#feed-more').onclick=()=>{limit+=18;render()};
   for(const x of feedRows.filter(x=>x.has_photo)){
    if(run!==profileRun||!target.isConnected)return;
@@ -177,19 +242,45 @@ async function feedPhoto(x){
  if(/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(r.data?.photo||''))x.photo=r.data.photo;
  return x.photo
 }
-async function storyView(id){
+let storySrc;
+function clearStory(){
  clearTimeout(storyTimer);
+ if(storySrc){URL.revokeObjectURL(storySrc);storySrc=null}
+ const player=$('.story-view video');if(player)player.pause();
+ const preview=$('#story-video');if(preview?.src){preview.pause();URL.revokeObjectURL(preview.src)}
+}
+const storyBucket=()=>sb.storage.from('nex-stories');
+async function storyView(id){
  const stories=feedRows.filter(x=>x.story&&Date.now()-Date.parse(x.created_at)<86400000),i=stories.findIndex(x=>x.id===id),x=stories[i];
  if(!x)return showProfile(shownProfile);
- modal('История','<div class="story-view" data-profile-color="'+avatarColor(shownProfile)+'"><div class="story-progress"></div><strong>@'+esc(shownProfile.username)+'</strong><p>'+esc(x.body)+'</p></div><div class="publish-actions"><button data-social="return">В профиль</button>'+(x.author===user.id?'<button data-drop="'+id+'">Удалить</button>':'')+(stories[i+1]?'<button data-story="'+stories[i+1].id+'">Дальше</button>':'')+'</div>');
+ modal('История','<div class="story-view" '+colorAttr(shownProfile)+'>'+(x.clip?'':'<div class="story-progress"></div>')+'<strong>@'+esc(shownProfile.username)+'</strong><p>'+esc(x.body)+'</p></div><div class="publish-actions"><button data-social="return">В профиль</button>'+(x.author===user.id?'<button data-drop="'+id+'">Удалить</button>':'')+(stories[i+1]?'<button data-story="'+stories[i+1].id+'">Дальше</button>':'')+'</div>');
  const el=$('.story-view');
+ const next=()=>{if(el.isConnected&&dialog.open)stories[i+1]?storyView(stories[i+1].id):showProfile(shownProfile)};
+ if(x.clip){
+  const player=document.createElement('video');player.playsInline=true;player.controls=true;player.autoplay=true;
+  el.classList.add('has-clip');el.querySelector('p').before(player);
+  const r=await storyBucket().download(x.author+'/'+x.clip);
+  if(!el.isConnected||!dialog.open)return;
+  if(r.error){player.replaceWith('Видео недоступно');return}
+  player.onended=next;player.src=storySrc=URL.createObjectURL(r.data);player.play().catch(()=>{});return
+ }
  if(x.has_photo){const photo=await feedPhoto(x);if(!el.isConnected)return;if(photo)el.style.backgroundImage='linear-gradient(#0005,transparent,#0009),url("'+photo+'")'}
- storyTimer=setTimeout(()=>{if(el.isConnected&&dialog.open)stories[i+1]?storyView(stories[i+1].id):showProfile(shownProfile)},8000)
+ storyTimer=setTimeout(next,8000)
 }
 function composeFeed(story){
- modal(story?'Новая история':'Новый пост','<form id="nex-feed"><p class="auth-note">'+(story?'Видна пользователям NEX в течение 24 часов.':'Появится в вашем профиле для всех пользователей NEX.')+'</p><input type="hidden" name="story" value="'+Number(story)+'"><label class="form-field">Текст<textarea name="body" rows="4" placeholder="Что нового?" maxlength="'+(story?340:3000)+'"></textarea></label><label class="form-field">Фотография<input type="file" name="photo" accept="image/*"></label><img hidden id="feed-preview" class="full-photo" alt="">'+submit('Опубликовать')+'</form><button class="form-alt" data-social="return">Отмена</button>');
- const input=$('#nex-feed [name=photo]'),img=$('#feed-preview');
- input.onchange=async()=>{img.hidden=true;if(!input.files[0])return;try{img.src=await postImage(input.files[0]);img.hidden=false}catch{error('Попробуйте фото JPG или PNG до 50 МБ.');input.value=''}}
+ modal(story?'Новая история':'Новый пост','<form id="nex-feed"><p class="auth-note">'+(story?'Видна всем в NEX в течение 24 часов.':'Появится в профиле для всех пользователей NEX.')+'</p><input type="hidden" name="story" value="'+Number(story)+'"><label class="form-field">Текст<textarea name="body" rows="4" placeholder="Что нового?" maxlength="'+(story?340:3000)+'"></textarea></label><button type="button" class="pick-cover">'+sym(story?'video':'image')+'<span><b>'+(story?'Фото или видео':'Добавить фото')+'</b><small>'+(story?'Камера и галерея · видео до 60 секунд':'Камера и галерея')+'</small></span><i>＋</i></button><img hidden id="feed-preview" class="full-photo" alt=""><video id="story-video" hidden controls playsinline></video><button type="button" class="form-alt" id="remove-attachment" hidden>Убрать вложение</button>'+submit('Опубликовать')+'</form><button class="form-alt" data-social="return">Отмена</button>');
+ const form=$('#nex-feed'),img=$('#feed-preview'),vid=$('#story-video'),remove=$('#remove-attachment');
+ remove.onclick=()=>{clearStory();img.hidden=vid.hidden=remove.hidden=true;vid.removeAttribute('src');form.photoData=form.clip=null};
+ form.querySelector('.pick-cover').onclick=()=>selectMedia(story?'story':'image',async(file,how)=>{
+  if(!form.isConnected)return;
+  remove.onclick();error('');
+  if(story&&how==='video'){
+   form.clip=file;vid.src=URL.createObjectURL(file);vid.hidden=remove.hidden=false;return
+  }
+  const btn=form.querySelector('[type=submit]');btn.disabled=true;
+  try{form.photoData=await postImage(file);img.src=form.photoData;img.hidden=remove.hidden=false}
+  catch{error('Попробуйте фото JPG или PNG до 50 МБ.')}finally{btn.disabled=false}
+ })
 }
 async function profileQR(p){
  modal('QR-код профиля','<div class="qr-profile"><div class="shine"></div></div><button class="form-alt" data-social="return">В профиль</button>');
@@ -216,6 +307,24 @@ function textMessage(body){
  const name=sharedUsername(body);
  if(!name)return renderSticker(body)||esc(body);
  return '<button class="contact-card" data-card="'+esc(name)+'">'+glyph('chat')+'<span><small>Профиль NEX</small><strong>@'+esc(name)+'</strong></span>›</button>'
+}
+let contactRevision=0;
+async function hydrateContacts(){
+ const buttons=[...listBox.querySelectorAll('[data-card]')],rev=++contactRevision,g=generation;
+ if(!buttons.length)return;
+ const ids=[...new Set(buttons.map(b=>b.dataset.card))];
+ const people=await sb.from('nex_profiles').select('id,display_name,username,is_official,avatar_url,profile_color').in('username',ids);
+ if(g!==generation||rev!==contactRevision)return;
+ const found=people.data||[],map=new Map(found.map(p=>[p.username,p]));
+ const phones=found.length?await sb.from('nex_card_numbers').select('actor,number_text,visible').in('actor',found.map(p=>p.id)).eq('visible',true):{};
+ if(g!==generation||rev!==contactRevision)return;
+ const numbers=new Map((phones.data||[]).filter(n=>n.visible).map(n=>[n.actor,n.number_text]));
+ for(const el of buttons){
+  if(!el.isConnected)continue;
+  const p=map.get(el.dataset.card),number=p&&numbers.get(p.id);
+  const html=p?avatar(p)+'<span><strong>'+esc(p.display_name)+verified(p)+'</strong><small>@'+esc(p.username)+'</small>'+(number?'<small dir="ltr">'+esc(number)+'</small>':'')+'</span><i>›</i>':glyph('chat')+'<span>@'+esc(el.dataset.card)+'</span>';
+  if(el.innerHTML!==html)el.innerHTML=html
+ }
 }
 async function sendCard(p){
  const url=profileLink(p);
@@ -251,12 +360,6 @@ document.addEventListener('click',async e=>{
   case 'write':dialog.close();window.dispatchEvent(new Event('nex:close-settings'));openPeer(p);break
  }
 });
-document.addEventListener('change',e=>{
- if(e.target.name==='profile_color'){
-  for(const el of document.querySelectorAll('.profile-editor,.profile-editor .person-avatar'))el.dataset.profileColor=e.target.value
- }
-});
-
 function find(){
  if(!unlocked)return;
  modal('Новый чат','<div class="create-options">'+[['create-group','Новая группа','<circle cx="9" cy="8" r="3"/><path d="M3 20v-1a6 6 0 1 1 12 0v1M16 5a3 3 0 0 1 0 6m2 3q4 1 4 6"/>'],['create-channel','Новый канал','<path d="M3 10v4h5l11 5V5L8 10H3Zm5 0v4m-3 0 2 6h3l-2-6m14-4v4"/>']].map(([key,title,path])=>'<button type="button" class="setting-row" data-nex="'+key+'"><span class="create-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg></span><strong>'+title+'</strong><span>›</span></button>').join('')+'</div>');
@@ -296,7 +399,7 @@ async function enroll(){
  for(const factor of list.data.all.filter(f=>f.factor_type==='totp'&&f.status==='unverified')){
    const r=await sb.auth.mfa.unenroll({factorId:factor.id});if(r.error)throw r.error;
  }
- const r=await sb.auth.mfa.enroll({factorType:'totp',friendlyName:'NEX '+new Date().toLocaleString('ru-RU')});
+ const r=await sb.auth.mfa.enroll({factorType:'totp',friendlyName:'NEX '+new Date().toLocaleString(locale())});
  if(r.error)throw r.error;
  enrollment=r.data;
  if(!unlocked)return;
@@ -341,7 +444,7 @@ async function refresh(){if(!profile||!user)return;if(refreshing){dmPending=true
 if(peer&&byId.has(peer.id)){
  const next=byId.get(peer.id);
  if(JSON.stringify(next)!==JSON.stringify(peer)){
- peer=next;$('#peer-avatar').innerHTML=avatarInner(peer);$('#peer-avatar').dataset.profileColor=avatarColor(peer);$('#peer-name').innerHTML=esc(peer.display_name)+verified(peer);$('#peer-username').textContent=peer.is_official?'Официальный аккаунт NEX':peer.status_text||'@'+peer.username}
+ peer=next;$('#peer-avatar').innerHTML=avatarInner(peer);setProfileColor($('#peer-avatar'),avatarColor(peer));$('#peer-name').innerHTML=esc(peer.display_name)+verified(peer);$('#peer-username').textContent=peer.is_official?'Официальный аккаунт NEX':peer.status_text||'@'+peer.username}
 }
 const contactsChanged=chats.map(x=>x.person.id).join()!==ids.join();
 chats=ids.filter(id=>byId.has(id)).map(id=>({person:byId.get(id),last:map.get(id)}));if(contactsChanged)getOnline();renderChats();if(peer&&root.classList.contains('dm-mode'))await messages();label('Подключено к NEX')}catch(e){if(g===generation)label('Нет связи с сервером')}finally{refreshing=false;if(dmPending){dmPending=false;refresh()}}}
@@ -381,13 +484,14 @@ function statusLine(){
  const line=$('#peer-username');
  line.classList.toggle('live',!!activity||!!peer&&!!visit?.online);
  $('#peer-avatar').classList.toggle('present',!!peer&&!!visit?.online);
- if(activity){line.textContent=activity+'…';return}
+ if(activity){line.textContent=ui(activity)+'…';return}
  if(activeRoom){line.textContent=roomLabel(activeRoom);return}
- if(visit?.online){line.textContent='в сети';return}
+ if(visit?.online){line.textContent=ui('в сети');return}
  if(!visit?.visited){line.textContent=peer.status_text||'@'+peer.username;return}
  const date=new Date(visit.visited),n=Math.max(0,Math.floor((Date.now()-date)/60000));
- line.textContent='был(а) '+(!n?'только что':n<=15?new Intl.RelativeTimeFormat('ru').format(-n,'minute'):date.toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))
+ line.textContent=ui('был(а)')+' '+(!n?ui('только что'):n<=15?new Intl.RelativeTimeFormat(locale()).format(-n,'minute'):date.toLocaleString(locale(),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))
 }
+window.addEventListener('nex:language',statusLine);
 async function checkVisit(){
  const c=thread();if(!peer||!unlocked)return;
  const r=await sb.rpc('nex_visit',{who:c.t});
@@ -422,6 +526,7 @@ async function showAction(x){
 $('#message-body').addEventListener('input',e=>signal(e.target.value?'type':null));
 document.addEventListener('visibilitychange',()=>{pulse();if(document.hidden)signal(null);else{checkVisit();markVisible()}});
 function leaveThread(){
+ if(picking){closePicker();picking=null}
  pin=null;reactions=[];setReply(null);mediaObserver?.disconnect();
  signal(null);clearTimeout(activityTimer);activity=visit=null;cancelVoice();dropFiles();hideMenu();
  $('#pinned-bar').hidden=true;threadRows.clear();readKey='';threadRevision++;
@@ -469,7 +574,7 @@ async function loadThread(){
   const mark=own?'<svg class="receipt" aria-label="'+(read?'Прочитано':'Отправлено')+'" viewBox="0 0 24 16" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 8 4 4 10-10'+(read?'M10 10l2 2L22 2':'')+'"/></svg>':'';
   return '<div data-message="'+esc(m.id)+'" class="private-msg '+(own?'out':'')+'"><div tabindex="0" class="private-bubble '+(!m.media&&isSticker(m.body)?'sticker-bubble':'')+'">'+(!own&&activeRoom?.kind==='group'?'<button type="button" class="bubble-sender" data-view-user="'+esc(m.sender_id)+'">'+esc(p?.display_name||'Участник')+verified(p)+'</button>':'')+quote(m)+(m.media?mediaView(m):textMessage(m.body))+'<div class="reactions"></div><time>'+(m.pinned_at?'📌 ':'')+(m.edited_at?'изменено · ':'')+esc(clock(m.created_at))+mark+'</time></div></div>'
  }).join('')||'<div class="empty-search">'+(activeRoom?.kind==='channel'?'Публикаций пока нет':'Начните разговор')+'</div>';
- mergeThread(html);mountFiles();paintMarks();fetchMarks();markVisible();
+ mergeThread(html);mountFiles();paintMarks();fetchMarks();hydrateContacts();markVisible();
 }
 function messages(){if(peer)return loadThread()} function roomMessages(){if(activeRoom)return loadThread()}
 
@@ -500,7 +605,7 @@ async function fillSlot(slot,m){
   const url=await fetchFile(m,c);if(!current(c)||!slot.isConnected)return;
   const el=document.createElement(m.media==='voice'?'audio':m.media==='round'?'video':'img');
   if(m.media==='voice')el.preload='metadata';
-  else if(m.media==='round'){el.playsInline=true;el.preload='metadata';el.className='video-round';el.onclick=()=>el.paused?el.play().catch(()=>{}):el.pause();el.setAttribute('aria-label','Видеокружок');el.tabIndex=0;el.onkeydown=e=>{if(e.key==='Enter'||e.key===' ')el.click()}}
+  else if(m.media==='round'){el.playsInline=true;el.preload='auto';el.className='video-round';el.addEventListener('loadedmetadata',()=>{if(el.currentTime===0&&el.paused)el.currentTime=.04},{once:true});el.onclick=()=>el.paused?el.play().catch(()=>{}):el.pause();el.setAttribute('aria-label','Видеокружок');el.tabIndex=0;el.onkeydown=e=>{if(e.key==='Enter'||e.key===' ')el.click()}}
   else{el.alt='Фотография';el.dataset.photoOpen=m.id}
   el.src=url;
   el.onerror=()=>{slot.innerHTML='<button data-file="'+m.id+'" class="file-card">↓ Скачать</button>'};
@@ -551,13 +656,23 @@ async function upload(file,media,c){
 }
 let picking=null;
 $('#attach-btn').addEventListener('click',()=>{
- if(recording||uploading)return;
- picking=thread();$('#file-pick').click()
+ if(recording||uploading||!thread())return;
+ closeStickers();picking=thread();
+ selectMedia('chat',(file,how)=>{
+  const c=picking;picking=null;
+  if(!c||!current(c))return;
+  upload(file,how==='image'&&/^image\/(jpeg|png|gif|webp|avif)$/i.test(file.type)?'photo':'file',c)
+ })
 });
-$('#file-pick').addEventListener('change',e=>{
- const file=e.target.files[0];e.target.value='';
- if(file)upload(file,/^image\/(jpeg|png|gif|webp|avif)$/i.test(file.type)?'photo':'file',picking)
-});
+const cameraStage=$('#record-stage'),voiceBar=$('#voice-bar'),view=$('#camera-preview');
+$('#flip-camera').innerHTML=sym('flip');
+function closeStage(){
+ cameraStage.hidden=true;view.hidden=true;view.srcObject=null;
+ $('#message-form').before(voiceBar)
+}
+window.addEventListener('pagehide',()=>cancelVoice());
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&recording?.video)cancelVoice()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&recording)cancelVoice()});
 let roundMode=false,gesture=null;
 const mic=$('#mic-btn'),formatSeconds=n=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0');
 try{if(localStorage.getItem('nex.storage.choice.1')==='prefs')roundMode=localStorage.getItem('nex.mode')==='round'}catch{}
@@ -567,11 +682,11 @@ function modeIcon(){
 }
 function cancelVoice(send=false){
  if(gesture){clearTimeout(gesture.timer);gesture=null}
- const r=recording;if(!r)return;
+ const r=recording;if(!r){if(requestingMic)closeStage();return}
  recording=null;r.send=send;clearInterval(r.timer);
  if(r.rec.state!=='inactive')r.rec.stop();
  r.stream.getTracks().forEach(t=>t.stop());
- $('#camera-preview').srcObject=null;$('#camera-preview').hidden=true;
+ r.cam?.close();closeStage();
  $('#voice-bar').hidden=true;$('#message-form').hidden=false;signal(null)
 }
 function lockVoice(){
@@ -581,32 +696,36 @@ function lockVoice(){
 }
 async function startVoice(touch=null){
  const c=thread(),g=generation,video=roundMode;if(!c||recording||requestingMic||uploading)return;
- let stream;requestingMic=true;
+ let stream,cam;requestingMic=true;$('#float-hint')?.remove();
  try{
   if(!window.MediaRecorder||!navigator.mediaDevices?.getUserMedia)throw Error('unsupported');
-  stream=await navigator.mediaDevices.getUserMedia({audio:true,video:video?{facingMode:'user',width:{ideal:480},height:{ideal:480},frameRate:{ideal:24}}:false});
-  if(!current(c)||g!==generation||document.hidden||(touch&&touch!==gesture)){stream.getTracks().forEach(t=>t.stop());return}
-  const formats=video?['video/mp4','video/webm;codecs=vp8,opus','video/webm']:['audio/mp4','audio/webm;codecs=opus','audio/ogg;codecs=opus'];
-  const mimeType=formats.find(x=>MediaRecorder.isTypeSupported(x));
-  const rec=new MediaRecorder(stream,{...(mimeType?{mimeType}:{}),audioBitsPerSecond:64000,...(video?{videoBitsPerSecond:1450000}:{})});
-  const parts=[],start=Date.now(),r={rec,stream,send:false,locked:!touch||touch.locked,video,start};
+  if(video){
+   view.hidden=false;cameraStage.hidden=false;cameraStage.append(voiceBar);
+   cam=await lens(view,$('#flip-camera'),'round',lockVoice,()=>{cancelVoice();hint('Камера недоступна')});
+   stream=cam.stream
+  }else stream=await navigator.mediaDevices.getUserMedia({audio:true});
+  if(!current(c)||g!==generation||document.hidden||(video&&cameraStage.hidden)||(touch&&touch!==gesture)){
+   stream.getTracks().forEach(t=>t.stop());cam?.close();closeStage();return
+  }
+  const rec=new MediaRecorder(stream,recorderOptions(video));
+  const parts=[],start=Date.now(),r={rec,stream,cam,send:false,locked:!touch||touch.locked,video,start};
   rec.ondataavailable=e=>{if(e.data.size)parts.push(e.data)};
   rec.onstop=()=>{
    if(recording===r)cancelVoice();
-   if(r.send&&current(c)&&generation===g)upload(new Blob(parts,{type:rec.mimeType||parts[0]?.type||formats[0]}),video?'round':'voice',c)
+   if(r.send&&current(c)&&generation===g)upload(new Blob(parts,{type:(rec.mimeType||parts[0]?.type||(video?'video/mp4':'audio/mp4')).split(';')[0]}),video?'round':'voice',c)
   };
-  rec.onerror=()=>{if(recording===r){cancelVoice();$('#message-status').textContent='Запись прервана.'}};
+  rec.onerror=()=>{if(recording===r){cancelVoice();hint('Запись прервана.')}};
   rec.start(1000);recording=r;closeStickers();signal(video?'round':'voice');$('#message-status').textContent='';
   $('#message-form').hidden=true;$('#voice-bar').hidden=false;$('#voice-time').textContent='0:00';
   $('#voice-tip').textContent='↑ Закрепить';$('#voice-send').hidden=true;
   if(r.locked)lockVoice();
-  if(video){const view=$('#camera-preview');view.hidden=false;view.srcObject=stream;view.play().catch(()=>{})}
+
   r.timer=setInterval(()=>{
    const n=Math.floor((Date.now()-start)/1000);
    $('#voice-time').textContent=formatSeconds(n);
    if(n>=(video?120:1800)){clearInterval(r.timer);lockVoice();if(rec.state==='recording')rec.pause();stream.getTracks().forEach(t=>t.enabled=false);$('#voice-tip').textContent='Лимит';signal(null)}
   },200)
- }catch(e){stream?.getTracks().forEach(t=>t.stop());$('#message-status').textContent=e.message==='unsupported'?'Браузер не поддерживает запись.':video?'Проверьте доступ к камере и микрофону.':'Проверьте доступ к микрофону.'}
+ }catch(e){cam?.close();stream?.getTracks().forEach(t=>t.stop());closeStage();hint(e.message==='unsupported'?'Браузер не поддерживает запись.':video?'Проверьте доступ к камере и микрофону.':'Проверьте доступ к микрофону.')}
  finally{requestingMic=false}
 }
 mic.addEventListener('contextmenu',e=>e.preventDefault());
@@ -622,14 +741,15 @@ document.addEventListener('pointermove',e=>{
 });
 document.addEventListener('pointerup',e=>{
  const p=gesture;if(!p||e.pointerId!==p.id)return;clearTimeout(p.timer);
- if(!p.hold){gesture=null;roundMode=!roundMode;modeIcon();$('#message-status').textContent=roundMode?'Удерживайте для записи кружка':'Удерживайте для записи голоса';return}
+ if(!p.hold){gesture=null;roundMode=!roundMode;modeIcon();hint(roundMode?'Удерживайте для записи кружка':'Удерживайте для записи голоса');return}
  if(p.locked){if(recording)gesture=null;return}
  const ready=recording&&Date.now()-recording.start>=400;
- cancelVoice(ready);if(!ready)$('#message-status').textContent='Удерживайте кнопку чуть дольше'
+ cancelVoice(ready);if(!ready){if(requestingMic)closeStage();hint('Удерживайте кнопку чуть дольше')}
 });
-document.addEventListener('pointercancel',e=>{if(gesture?.id===e.pointerId&&!gesture.locked)cancelVoice()});
+document.addEventListener('pointercancel',e=>{if(gesture?.id===e.pointerId&&!gesture.locked){cancelVoice();if(requestingMic)closeStage()}});
 mic.addEventListener('click',e=>{if(e.detail===0&&!gesture)startVoice()});
 $('#voice-cancel').addEventListener('click',()=>cancelVoice());
+$('#cancel-camera').onclick=()=>cancelVoice();
 $('#voice-send').addEventListener('click',()=>cancelVoice(true));
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&(recording||gesture))cancelVoice()});
 function voicePlayer(slot,el,m){
@@ -678,7 +798,7 @@ function showMenu(m,x,y){
  if(!threadRows.has(m.id)&&!m.media)options.unshift(['view','Посмотреть']);
  if(own||peer||activeRoom?.owner_id===user.id)options.push(['pin',m.pinned_at?'Открепить':'Закрепить']);
  if(own)options.push(['delete','Удалить']);
- putMenu('<div class="mark-strip">'+marks.map(mark=>'<button data-emoji="'+mark+'">'+mark+'</button>').join('')+'</div><div class="menu-name">'+new Date(m.created_at).toLocaleString('ru-RU',{dateStyle:'medium',timeStyle:'short'})+'</div>'+options.map(menuItem).join(''),x,y);
+ putMenu('<div class="mark-strip">'+marks.map(mark=>'<button data-emoji="'+mark+'">'+mark+'</button>').join('')+'</div><div class="menu-name">'+new Date(m.created_at).toLocaleString(locale(),{dateStyle:'medium',timeStyle:'short'})+'</div>'+options.map(menuItem).join(''),x,y);
 }
 const listBox=$('#private-messages');
 const targetRow=e=>threadRows.get(e.target.closest('[data-message]')?.dataset.message);
@@ -762,7 +882,7 @@ async function sendSticker(i){
 }
 $('#message-body').addEventListener('focus',closeStickers);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeStickers();if(dialog.open&&dialog.parentElement!==document.body&&!enrollment&&!issuedCodes)dialog.close()}});
-function openPeer(p){leaveThread();closeStickers();if(!p||!profile)return;if(getPrefs({k:'dm',t:p.id}).flagged)updatePref({k:'dm',t:p.id},{flagged:false});activeRoom=null;$('#private-compose').hidden=false;$('#private-note').textContent='Личная переписка · доступ только участникам';peer=p;lastRender='';$('#message-body').value='';$('#message-status').textContent='';$('#peer-avatar').innerHTML=avatarInner(p);$('#peer-avatar').dataset.profileColor=avatarColor(p);$('#peer-name').innerHTML=esc(p.display_name)+verified(p);$('#peer-username').textContent=p.is_official?'Официальный аккаунт NEX':p.status_text||'@'+p.username;$('#private-messages').innerHTML='<div class="empty-search">Загрузка…</div>';root.classList.add('in-chat','dm-mode');$('#channel-row').classList.remove('selected');if(dialog.open)dialog.close();if(matchMedia('(max-width:700px)').matches&&location.hash!=='#dm')history.pushState({screen:'dm'},'','#dm');renderChats();statusLine();checkVisit();messages()}
+function openPeer(p){leaveThread();closeStickers();if(!p||!profile)return;if(getPrefs({k:'dm',t:p.id}).flagged)updatePref({k:'dm',t:p.id},{flagged:false});activeRoom=null;$('#private-compose').hidden=false;$('#private-note').textContent='Личная переписка · доступ только участникам';peer=p;lastRender='';$('#message-body').value='';$('#message-status').textContent='';$('#peer-avatar').innerHTML=avatarInner(p);setProfileColor($('#peer-avatar'),avatarColor(p));$('#peer-name').innerHTML=esc(p.display_name)+verified(p);$('#peer-username').textContent=p.is_official?'Официальный аккаунт NEX':p.status_text||'@'+p.username;$('#private-messages').innerHTML='<div class="empty-search">Загрузка…</div>';root.classList.add('in-chat','dm-mode');$('#channel-row').classList.remove('selected');if(dialog.open)dialog.close();if(matchMedia('(max-width:700px)').matches&&location.hash!=='#dm')history.pushState({screen:'dm'},'','#dm');renderChats();statusLine();checkVisit();messages()}
 function closePeer(){leaveThread();closeStickers();peer=null;activeRoom=null;$('#private-compose').hidden=false;lastRender='';root.classList.remove('dm-mode','in-chat');$('#private-messages').textContent='';$('#message-body').value='';if(location.hash==='#dm')history.replaceState(null,'',location.pathname+location.search);renderChats()}
 
 let rooms=[],roomLast=new Map(),activeRoom=null,roomRefreshing=false,issuedCodes=null,recoveryChecked=false,qrRun=0,seenIncoming=new Set(),pendingTarget=null;
@@ -790,9 +910,9 @@ async function recoveryPanel(auto=false){
   const result=state.data?.issued?state.data:await callSecurity('codes');if(!unlocked||user?.id!==uid)return;
   recoveryChecked=true;
   if(result.codes){issuedCodes=result.codes;showCodes();return}
-  if(!auto&&$('#account-content h2')?.textContent==='Коды восстановления')modal('Коды восстановления','<div class="security-status"><span class="security-dot enabled"></span><div><strong>Осталось кодов: '+Number(result.remaining)+'</strong><small>Каждый действует только один раз</small></div></div><p class="auth-note">Коды показываются только при создании. Вводите код вместе с вашим @ID, если забудете пароль. Подключённая 2FA при этом остаётся включённой.</p><button class="setting-row" data-nex="regenerate-codes">Создать новые коды <span>›</span></button>');
+  if(!auto&&dialog.open&&dialog.dataset.page==='Коды восстановления')modal('Коды восстановления','<div class="security-status"><span class="security-dot enabled"></span><div><strong>Осталось кодов: '+Number(result.remaining)+'</strong><small>Каждый действует только один раз</small></div></div><p class="auth-note">Коды показываются только при создании. Вводите код вместе с вашим @ID, если забудете пароль. Подключённая 2FA при этом остаётся включённой.</p><button class="setting-row" data-nex="regenerate-codes">Создать новые коды <span>›</span></button>');
   else await showPairOrTarget();
- }catch(e){if(!auto&&$('#account-content h2')?.textContent==='Коды восстановления')modal('Коды восстановления','<p class="form-error">Не удалось проверить коды. '+esc(errText(e))+'</p>'+alt('recovery-codes','Повторить'));else{notice('Безопасность NEX','Откройте настройки безопасности, чтобы получить коды восстановления.',()=>recoveryPanel(),{quiet:true});await showPairOrTarget()}}
+ }catch(e){if(!auto&&dialog.open&&dialog.dataset.page==='Коды восстановления')modal('Коды восстановления','<p class="form-error">Не удалось проверить коды. '+esc(errText(e))+'</p>'+alt('recovery-codes','Повторить'));else{notice('Безопасность NEX','Откройте настройки безопасности, чтобы получить коды восстановления.',()=>recoveryPanel(),{quiet:true});await showPairOrTarget()}}
 }
 function showCodes(){
  modal('Сохраните три кода','<p class="auth-note">Они помогут восстановить пароль. Каждый код одноразовый. Никому их не передавайте — повторно показать эти коды невозможно.</p><div class="recovery-list">'+issuedCodes.map((c,i)=>'<div><span>'+String(i+1)+'</span><code>'+esc(c)+'</code></div>').join('')+'</div><button class="secondary-primary" data-nex="copy-codes">Скопировать все коды</button><button class="form-primary" data-nex="ack-codes">Я сохранил коды</button>');
@@ -881,7 +1001,7 @@ async function scanQR(){
    }}scannerFrame=requestAnimationFrame(tick)};scannerFrame=requestAnimationFrame(tick);
  }catch{if(run===scannerRun){stopScanner();const el=$('#scan-status');if(el)el.textContent='Разрешите NEX доступ к камере в настройках браузера и откройте сканер снова.'}}
 }
-function devices(){modal('Устройства','<div class="device-card"><span>▣</span><div><strong>Текущее устройство</strong><small>Активный сеанс</small></div></div><p class="auth-note">На компьютере откройте вход по QR-коду. Сканируйте код только со своего компьютера. После сканирования введите пароль на ПК.</p>'+(handheld()?'<button class="form-primary" data-nex="scan-qr">Сканировать QR-код</button>':'')+'<button class="setting-row" data-nex="security">Защита аккаунта <span>›</span></button><button class="setting-row danger" data-nex="logout-other">Завершить другие сеансы</button><p class="form-error" id="account-error" role="status"></p>')}
+function devices(){const d=deviceInfo();modal('Устройства','<div class="device-card"><span>'+d.icon+'</span><div><strong>'+esc(d.platform)+' · '+esc(d.browser)+'</strong><small>Текущее устройство</small></div></div><p class="auth-note">На компьютере откройте вход по QR-коду. Сканируйте код только со своего компьютера. После сканирования введите пароль на ПК.</p>'+(handheld()?'<button class="form-primary" data-nex="scan-qr">Сканировать QR-код</button>':'')+'<button class="setting-row" data-nex="security">Защита аккаунта <span>›</span></button><button class="setting-row danger" data-nex="logout-other">Завершить другие сеансы</button><p class="form-error" id="account-error" role="status"></p>')}
 
 async function notifications(){
  const p=notificationPrefs();modal('Уведомления и звуки','<div class="settings-section"><label class="switch-row"><span><strong>Звук сообщений</strong><small>Мягкий сигнал нового сообщения</small></span><input type="checkbox" data-notification="sound" '+(p.sound?'checked':'')+'></label><label class="switch-row"><span><strong>Всплывающие уведомления</strong><small>Показывать уведомление в NEX</small></span><input type="checkbox" data-notification="popups" '+(p.popups?'checked':'')+'></label><label class="switch-row"><span><strong>Предпросмотр сообщений</strong><small>Имя отправителя и текст</small></span><input type="checkbox" data-notification="preview" '+(p.preview?'checked':'')+'></label><button class="setting-row" data-nex="test-notification">Проверить звук и уведомление <span>›</span></button></div><div class="settings-section"><h3>Уведомления устройства</h3><div id="push-status" class="auth-note">Проверяем подписку…</div><button class="form-primary" data-nex="push-on">Включить push-уведомления</button><button class="form-alt" data-nex="push-off">Отключить на этом устройстве</button><p class="auth-note">На iPhone: Safari → Поделиться → На экран «Домой». Откройте NEX с иконки и нажмите «Включить push-уведомления».</p></div><p class="form-error" id="account-error" role="status"></p>');
@@ -932,17 +1052,29 @@ async function postImage(file){
   }throw Error();
  }catch{throw {code:'bad_photo'}}finally{URL.revokeObjectURL(url)}
 }
-document.addEventListener('change',async e=>{
- const input=e.target;if(input.id!=='post-file'||!input.files[0])return;
- const preview=$('#post-preview'),file=input.files[0];
- try{const src=await postImage(file);if(input.files[0]!==file)return;delete preview.dataset.photo;preview.src=src;preview.hidden=false;input.form.elements.remove_photo.checked=false;error('')}
- catch{input.value='';error('Выберите фото JPG или PNG до 50 МБ.')}
+document.addEventListener('click',e=>{
+ const button=e.target.closest('[data-photo-for]');if(!button||!unlocked)return;
+ const form=button.form,avatar=button.dataset.photoFor==='avatar';
+ selectMedia('image',async file=>{
+  if(!form.isConnected)return;
+  const send=form.querySelector('[type=submit]');send.disabled=true;
+  try{
+   if(avatar){
+    const url=await encodeAvatar(file);form.avatarData=url;form.elements.remove_avatar.checked=false;
+    form.querySelector('.profile-editor .person-avatar').innerHTML='<img alt="" src="'+url+'">';
+   }else{
+    const preview=form.querySelector('#post-preview'),src=await postImage(file);
+    form.photoData=src;delete preview.dataset.photo;preview.src=src;preview.hidden=false;form.elements.remove_photo.checked=false
+   }
+   error('')
+  }catch{error('Выберите фото JPG или PNG до 50 МБ.')}finally{send.disabled=false}
+ })
 });
 function officialEditor(id=null){
  if(!canPublish())return;
  const post=id?posts.find(p=>p.id===String(id)):null;
  if(id&&!post)return;
- modal(post?'Редактировать публикацию':'Новая публикация','<div class="official-publish-as"><img src="./icons/icon.svg?v=100" alt=""><span><strong>NEX '+badge('Официальный канал NEX')+'</strong><small>Публикация от имени канала</small></span></div><form id="nex-official-post">'+(post?'<input type="hidden" name="record_id" value="'+esc(post.id)+'">':'')+'<label class="form-field">Заголовок <small>необязательно</small><input type="text" name="title" maxlength="120" placeholder="Например, обновление NEX" value="'+esc(post?.title||'')+'"></label><label class="photo-pick">Добавить или заменить фото<input type="file" id="post-file" name="photo" accept="image/*"></label><img class="post-photo" id="post-preview" alt="Предпросмотр" hidden><label class="profile-remove"><input type="checkbox" name="remove_photo"> Убрать фото</label><label class="form-field">Текст публикации<textarea name="body" rows="6" maxlength="8000" placeholder="Расскажите о новостях…">'+esc(post?.body||'')+'</textarea></label><p class="auth-note">Запись увидят все зарегистрированные пользователи мессенджера.</p>'+submit(post?'Сохранить изменения':'Опубликовать')+'</form>'+alt('close','Отмена'));
+ modal(post?'Редактировать публикацию':'Новая публикация','<div class="official-publish-as"><img src="./icons/icon.svg?v=110" alt=""><span><strong>NEX '+badge('Официальный канал NEX')+'</strong><small>Публикация от имени канала</small></span></div><form id="nex-official-post">'+(post?'<input type="hidden" name="record_id" value="'+esc(post.id)+'">':'')+'<label class="form-field">Заголовок <small>необязательно</small><input type="text" name="title" maxlength="120" placeholder="Например, обновление NEX" value="'+esc(post?.title||'')+'"></label><button type="button" class="pick-cover" data-photo-for="official">'+sym('image')+' Добавить или заменить фото</button><img class="post-photo" id="post-preview" alt="Предпросмотр" hidden><label class="profile-remove"><input type="checkbox" name="remove_photo"> Убрать фото</label><label class="form-field">Текст публикации<textarea name="body" rows="6" maxlength="8000" placeholder="Расскажите о новостях…">'+esc(post?.body||'')+'</textarea></label><p class="auth-note">Запись увидят все зарегистрированные пользователи мессенджера.</p>'+submit(post?'Сохранить изменения':'Опубликовать')+'</form>'+alt('close','Отмена'));
  if(post?.photo_version){const el=$('#post-preview');el.dataset.id=post.id;el.dataset.photo=post.photo_version;el.hidden=false;loadPhoto(el)}
 }
 function officialDelete(id){
@@ -1133,7 +1265,7 @@ async function addMembers(room,ids){
 function openRoom(r){leaveThread();closeStickers();
  if(!r||!unlocked)return;
  if(getPrefs({k:'room',t:r.id}).flagged)updatePref({k:'room',t:r.id},{flagged:false});peer=null;activeRoom=r;lastRender='';$('#message-body').value='';$('#message-status').textContent='';
- $('#peer-avatar').textContent=initials(r.title);delete $('#peer-avatar').dataset.profileColor;$('#peer-name').textContent=r.title;$('#peer-username').textContent=roomLabel(r);
+ $('#peer-avatar').textContent=initials(r.title);delete $('#peer-avatar').dataset.profileColor;$('#peer-avatar').style.removeProperty('--user-color');$('#peer-name').textContent=r.title;$('#peer-username').textContent=roomLabel(r);
  $('#private-note').textContent=r.kind==='channel'?'Канал · публикации создателя':'Групповая переписка';
  $('#private-compose').hidden=r.kind==='channel'&&r.owner_id!==user.id;
  $('#private-messages').innerHTML='<div class="empty-search">Загрузка…</div>';
@@ -1322,7 +1454,7 @@ document.addEventListener('click',async e=>{
    case'room':openRoom(rooms.find(r=>r.id===b.dataset.id));break;
    case'room-remove':if(activeRoom&&activeRoom.owner_id===user.id){const r=await sb.from('nex_room_members').delete().eq('room_id',activeRoom.id).eq('user_id',b.dataset.id);if(r.error)throw r.error;await roomInfo()}break;
    case'room-leave':if(activeRoom){const r=await sb.from('nex_room_members').delete().eq('room_id',activeRoom.id).eq('user_id',user.id);if(r.error)throw r.error;dialog.close();closePeer();refreshRooms()}break;
-   case'pick-status':b.closest('form').elements.status_text.value=b.dataset.value;document.querySelectorAll('.status-picks button').forEach(el=>el.classList.toggle('chosen',el===b));break;
+   case'pick-status':b.closest('form').elements.status_text.value=ui(b.dataset.value);document.querySelectorAll('.status-picks button').forEach(el=>el.classList.toggle('chosen',el===b));break;
    case'edit-profile':profileForm(true);break;
    case'security':await security();break;
    case'change-password':passwordForm();break;
@@ -1365,13 +1497,22 @@ document.addEventListener('submit',async e=>{
      modal('Регистрация','<p class="auth-note">Сервер требует подтверждение почты или аккаунт уже существует. Проверьте входящие письма, в том числе спам, либо попробуйте войти. Чаты откроются только после успешного входа.</p>'+alt('login','Ко входу'));
    }else throw Error('signup result');
   }else if(formId==='nex-feed'){
-   const body=d.get('body').trim(),file=d.get('photo'),photo=file?.size?await postImage(file):null;
-   if(!body&&!photo){error('Напишите текст или добавьте фотографию.');return}
-   const r=await sb.from('nex_feed').insert({body,photo,story:d.get('story')==='1'});
-   if(r.error)throw r.error;account()
+   const body=d.get('body').trim(),photo=form.photoData||null,story=d.get('story')==='1',clip=story&&form.clip?crypto.randomUUID():null;
+   if(!body&&!photo&&!clip){error('Напишите текст или добавьте вложение.');return}
+   const owner=user.id,storage=clip?storyBucket():null,path=owner+'/'+clip;
+   if(clip){
+    const uploaded=await storage.upload(path,form.clip,{upsert:false,contentType:form.clip.type,cacheControl:'0'});
+    if(uploaded.error)throw uploaded.error;
+    if(!form.isConnected||user?.id!==owner){await storage.remove([path]);return}
+   }
+   const r=await sb.from('nex_feed').insert({body,photo,story,clip});
+   if(r.error){if(clip&&r.error.code)await storage.remove([path]);throw r.error}
+   if(form.isConnected)account()
   }else if(formId==='nex-feed-delete'){
-   const r=await sb.from('nex_feed').delete().eq('author',user.id).eq('id',d.get('record_id')).select('id').single();
-   if(r.error)throw r.error;account()
+   const r=await sb.from('nex_feed').delete().eq('author',user.id).eq('id',d.get('record_id')).select('id,clip').single();
+   if(r.error)throw r.error;
+   if(r.data.clip)await storyBucket().remove([user.id+'/'+r.data.clip]);
+   account()
   }else if(formId==='nex-edit'){
    const c=thread(),body=String(d.get('body')||'').trim();
    if(!body){error('Введите текст');return}
@@ -1391,7 +1532,7 @@ document.addEventListener('submit',async e=>{
   }else if(formId==='nex-official-post'){
    if(!canPublish())throw {code:'42501'};
    const title=String(d.get('title')||'').trim(),body=String(d.get('body')||'').trim(),id=d.get('record_id');const values={title,body};
-   if(d.has('remove_photo'))values.photo=null;else if(d.get('photo')?.size)values.photo=await postImage(d.get('photo'));
+   if(d.has('remove_photo'))values.photo=null;else if(form.photoData)values.photo=form.photoData;
    if(!body&&!values.photo&&!(id&&!d.has('remove_photo')&&posts.find(p=>p.id===id)?.photo_version)){error('Добавьте текст или фотографию.');return}
    const r=id?await sb.from('nex_official_posts').update(values).eq('id',id).select('id').single():await sb.from('nex_official_posts').insert(values).select('id').single();
    if(r.error)throw r.error;
@@ -1435,13 +1576,28 @@ document.addEventListener('submit',async e=>{
    recovering=false;await syncSession(await currentSession());if(unlocked)modal('Пароль изменён','<p class="auth-note">Новый пароль сохранён.</p>'+alt('account','Мой профиль'));
   }else if(formId==='nex-profile'){
    if(!user)return;
-   const values={display_name:String(d.get('display_name')).trim(),username:normalize(d.get('username')),bio:String(d.get('bio')||'').trim(),status_text:String(d.get('status_text')||'').trim(),profile_color:String(d.get('profile_color')||'violet')};
-   if(d.has('remove_avatar'))values.avatar_url='';else if(d.get('avatar_file')?.size)values.avatar_url=await encodeAvatar(d.get('avatar_file'));
+   const values={display_name:String(d.get('display_name')).trim(),username:normalize(d.get('username')),bio:String(d.get('bio')||'').trim(),status_text:String(d.get('status_text')||'').trim(),profile_color:form.dataset.color,city:d.get('city').trim(),occupation:d.get('occupation').trim(),website:d.get('website').trim()};
+   if(d.has('remove_avatar'))values.avatar_url='';else if(form.avatarData)values.avatar_url=form.avatarData;
+   if(values.website){
+    try{const u=new URL(values.website);if(u.protocol!=='https:'||u.username||u.password)throw Error()}catch{error('Укажите ссылку, начинающуюся с https://');return}
+   }
+   const number_text=String(d.get('contact')||'').replace(/[ ()-]/g,''),visible=d.has('show_phone');
+   if((visible||number_text)&&!/^\+[1-9][0-9]{7,14}$/.test(number_text)){error('Введите номер с кодом страны, начиная с +');return}
    if(!validName(values.username)||!values.display_name){error('Укажите имя и допустимый уникальный @ID.');return}
-   const r=profile?await sb.from('nex_profiles').update(values).eq('id',user.id).select('profile_color').single():await sb.from('nex_profiles').insert(values);
+   const r=profile?await sb.rpc('nex_save_profile',{
+    details:values,contact_number:d.has('contact')?number_text:null,show_contact:visible
+   }):await sb.from('nex_profiles').insert(values);
    if(r.error)throw r.error;
    if(profile&&unlocked){
-    Object.assign(profile,values,r.data||{});root.dataset.profileName=profile.display_name;root.dataset.profileId='@'+profile.username;root.dataset.profileAvatar=safeAvatar(profile);root.dataset.profileColor=avatarColor(profile);$('#account-btn').innerHTML=esc('@'+profile.username)+verified(profile);account();
+    Object.assign(profile,values);root.dataset.profileName=profile.display_name;root.dataset.profileId='@'+profile.username;root.dataset.profileAvatar=safeAvatar(profile);root.dataset.profileColor=avatarColor(profile);$('#account-btn').innerHTML=esc('@'+profile.username)+verified(profile);
+    const setting=$('#settings-panel .settings-person');
+    if(setting){
+     const pic=setting.querySelector('.settings-avatar');
+     setProfileColor(pic,avatarColor(profile));pic.innerHTML=avatarInner(profile);
+     setting.querySelector('strong').innerHTML=esc(profile.display_name)+verified(profile);
+     setting.querySelector('small').textContent='@'+profile.username
+    }
+    account();
    }else await syncSession(await currentSession());
   }else if(formId==='nex-mfa'||formId==='nex-enroll'){
    const factorId=formId==='nex-enroll'?enrollment?.id:(d.get('factor')||mfaFactor);
@@ -1462,14 +1618,13 @@ document.addEventListener('submit',async e=>{
 $('#chat-search').addEventListener('input',()=>{if(unlocked){searchPeople();renderChats()}});
 dialog.addEventListener('click',e=>{if(e.target===dialog&&dialog.parentElement===document.body&&!enrollment&&!issuedCodes)dialog.close()});
 dialog.addEventListener('cancel',e=>{if(enrollment||issuedCodes)e.preventDefault()});
-dialog.addEventListener('close',()=>{if(!dialog.open){stopScanner();$('#account-content').textContent='';if(dialog.parentElement!==document.body)document.body.append(dialog)}});
+dialog.addEventListener('close',()=>{if(!dialog.open){clearStory();stopScanner();$('#account-content').textContent='';if(dialog.parentElement!==document.body)document.body.append(dialog)}});
 window.addEventListener('popstate',()=>{if((peer||activeRoom)&&location.hash!=='#dm')closePeer()});
 $('#message-body').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&matchMedia('(pointer:fine)').matches){e.preventDefault();$('#message-form').requestSubmit()}});
 document.addEventListener('change',e=>{const name=e.target.dataset.notification;if(!name)return;const prefs=notificationPrefs();prefs[name]=e.target.checked;saveNotificationPrefs(prefs);if(name==='preview')syncPushPrefs(callPush,prefs).catch(()=>{})});
 navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.type==='nex-open'&&typeof e.data.target==='string'){if(unlocked)openTarget(e.data.target);else pendingTarget=e.data.target}});
 document.addEventListener('change',async e=>{
  if(e.target.name==='remove_photo'&&$('#post-preview'))$('#post-preview').hidden=e.target.checked||!$('#post-preview').src;
- if(e.target.id==='avatar-file'&&e.target.files?.[0]){e.target.form.elements.remove_avatar.checked=false;try{const value=await encodeAvatar(e.target.files[0]);const a=$('.profile-editor .person-avatar');if(a)a.innerHTML='<img alt="" src="'+esc(value)+'">'}catch{error('Не удалось прочитать изображение. Выберите JPG или PNG.')}}
 });
 modeIcon();
 boot();

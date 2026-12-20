@@ -9,16 +9,16 @@ const offer=`<h2>Оферта NEX</h2><p class="legal-draft">Проект усл
 const cookieText=`<h2>Cookie и данные сайта</h2>
 <p>NEX использует хранилище браузера для сеанса входа, настроек оформления, уведомлений и вашего выбора на этом устройстве. Сервис-воркер сохраняет файлы интерфейса для повторного открытия.</p>
 <p>Для входа и обмена сообщениями NEX обращается к Supabase. Страницы размещены в GitHub Pages, часть библиотек загружается с jsDelivr. Запросы к этим сервисам передают технические данные соединения.</p>
-<p>В NEX нет рекламных трекеров. Разрешение на камеру, микрофон и уведомления браузер спрашивает отдельно. Если разрешить запоминание, NEX сохранит выбор микрофона или камеры для следующего запуска. При выборе «Только необходимые» режим записи сбрасывается между сеансами.</p>
+<p>В NEX нет рекламных трекеров. Разрешение на камеру, микрофон и уведомления браузер спрашивает отдельно. Если разрешить запоминание, NEX сохранит выбор микрофона или камеры для следующего запуска. При выборе «Нет, только необходимое» режим записи сбрасывается между сеансами.</p>
 <p>Изменить решение можно в настройках. Очистка данных сайта в браузере завершит сеанс на этом устройстве.</p>`;
 function controls(){
- return '<div class="consent-buttons"><button data-consent="required">Только необходимые</button><button data-consent="prefs">Разрешить запоминание</button></div>'
+ return '<div class="consent-buttons"><button data-consent="required">Нет, только необходимое</button><button data-consent="prefs">Да, запомнить режим</button></div>'
 }
 function show(mode){
  sheet.innerHTML='<button data-legal="close" class="terms-close" aria-label="Закрыть">×</button>'+(mode==='cookies'?cookieText+controls():offer+'<button class="form-alt" data-legal="cookies">Cookie и данные сайта</button>');
  if(!sheet.open)sheet.showModal();sheet.scrollTop=0
 }
-banner.innerHTML='<strong>Cookie и данные сайта</strong><p>Для входа и настроек NEX хранит данные на устройстве. Можно также запомнить режим записи. <button data-legal="cookies">Подробнее</button></p>'+controls();
+banner.innerHTML='<strong>Запоминать режим записи?</strong><p>NEX хранит данные для входа и настроек. При следующем запуске оставить в чате последнюю выбранную кнопку — микрофон или камеру? <button data-legal="cookies">Подробнее</button></p>'+controls();
 banner.hidden=!!existing();
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;

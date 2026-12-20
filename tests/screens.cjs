@@ -82,7 +82,7 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  await page.locator('#reply-bar').click();
  await page.locator('#peer-name').click();
  await page.waitForSelector('.feed-post');
- await shot('profile');
+
  await page.locator('[data-social=qr]').click();
  await page.waitForSelector('.qr-profile a[download]');
  await page.addScriptTag({path:require.resolve('jsqr')});
@@ -100,6 +100,9 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  await page.evaluate(()=>window.showCard());
  await page.waitForSelector('.contact-card .person-avatar');
  assert((await page.locator('.contact-card').innerText()).includes('Алиса'));
+ await page.locator('#nex-notice button').last().click();
+ await page.locator('#nex-notice').waitFor({state:'hidden'});
+ await page.locator('#private-scroll').evaluate(el=>el.scrollTop=el.scrollHeight);
  await shot('chat');
  await page.locator('.contact-card').click();
  await page.waitForSelector('.feed-post');
@@ -163,6 +166,7 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  await page.locator('#account-btn').click();
  await page.locator('[data-social=story]').click();
  await page.locator('.pick-cover').click();
+ await shot('story');
  await page.locator('[data-pick=video]').click();
  await page.locator('.shutter:enabled').click();
  await page.waitForTimeout(1000);
@@ -181,6 +185,25 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  await page.locator('[data-nex=create-group]').click();
  await page.locator('input[name=picked]').check();
  assert.equal(await page.locator('[name=usernames]').count(),1);
+ await page.locator('#account-dialog [aria-label="Закрыть"]').click();
+ await page.locator('.mobile-nav [data-action=settings]').click();
+ await page.locator('[data-action=appearance]').click();
+ await page.locator('button[data-theme=wine]').click();
+ await page.locator('#custom-accent').fill('#cc405e');
+ assert.equal(await page.evaluate(()=>document.body.dataset.theme),'wine');
+ assert.equal(await page.evaluate(()=>document.body.style.getPropertyValue('--chosen-accent')),'#cc405e');
+ await page.locator('#settings-panel').evaluate(el=>el.scrollTop=0);
+ await shot('themes');
+ await page.locator('#settings-panel [data-action=settings]').click();
+ await page.locator('#settings-panel [data-action=language]').click();
+ for(const [code,label] of Object.entries({en:'Language',de:'Sprache',fr:'Langue',es:'Idioma',tr:'Dil',ru:'Язык'})){
+   await page.locator('[data-code='+code+']').click();
+   await page.waitForFunction(text=>document.querySelector('#settings-panel h2')?.innerText===text,label);
+   assert.equal(await page.evaluate(()=>document.documentElement.lang),code);
+   assert.equal(await page.evaluate(()=>localStorage.getItem('nex.language')),code);
+   if(code==='en')assert.equal(await page.locator('#chat-search').getAttribute('placeholder'),'Search chats, names or @ID');
+ }
+ console.log('Themes, custom accent, all six locales passed');
  guest=true;
  await page.goto('https://nex.invalid/?guest=1',{waitUntil:'domcontentloaded'});
  await page.locator('[data-nex=signup]').click();

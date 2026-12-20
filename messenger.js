@@ -1,3 +1,4 @@
+import {locale,t as ui} from './languages.js?v=110';
 import {sym,selectMedia,closePicker,hint,lens,deviceInfo,recorderOptions} from './capture.js?v=110';
 import {packs,poses,stickerLabel,stickerArt,renderSticker,isSticker} from './stickers.js?v=110';
 import {badge} from './identity.js?v=110';
@@ -28,7 +29,7 @@ const avatar=(p,cls='')=>'<span class="person-avatar '+cls+'" '+colorAttr(p)+'>'
 const verified=p=>p?.is_official===true?badge('Официальный аккаунт NEX'):'';
 const initials=n=>String(n||'?').trim().slice(0,1).toUpperCase();
 const profileView=p=>'<div class="profile-hero" '+colorAttr(p)+'>'+avatar(p,'profile-avatar')+'<h3 class="profile-name">'+esc(p.display_name)+verified(p)+'</h3><p>@'+esc(p.username)+'</p>'+(p.status_text?'<span class="profile-status">'+esc(p.status_text)+'</span>':'')+(p.is_official?'<div class="official-caption">Официальный аккаунт NEX</div>':'')+'</div>'+(p.bio?'<div class="profile-detail"><small>О себе</small><p>'+esc(p.bio)+'</p></div>':'');
-const clock=t=>new Date(t).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+const clock=t=>new Date(t).toLocaleTimeString(locale(),{hour:'2-digit',minute:'2-digit'});
 const normalize=v=>String(v||'').trim().replace(/^@/,'').toLowerCase();
 const validName=v=>/^[a-z0-9_]{3,24}$/.test(v)&&!['nex','nex_official','admin','support','nex_support'].includes(v);
 function errText(e){
@@ -216,7 +217,7 @@ async function fetchFeed(p,run){
   feedRows=data.slice(0,limit);
   const stories=feedRows.filter(x=>x.story),posts=feedRows.filter(x=>!x.story);
   target.innerHTML=(stories.length?'<h3>Истории</h3><div class="story-row">'+stories.map(x=>'<button class="story-tile" data-story="'+x.id+'" '+colorAttr(p)+'><span>'+(x.clip?sym('video'):'')+esc(x.body||(x.clip?'Видео':'Фото'))+'</span></button>').join('')+'</div>':'')+
-   '<h3>Публикации</h3>'+(posts.map(x=>'<article class="feed-post"><div><time>'+new Date(x.created_at).toLocaleString('ru-RU',{dateStyle:'medium',timeStyle:'short'})+'</time>'+(own?'<button data-drop="'+x.id+'" aria-label="Удалить пост">'+glyph('delete')+'</button>':'')+'</div>'+(x.has_photo?'<img loading="lazy" alt="Фото поста" data-feed="'+x.id+'">':'')+'<p>'+esc(x.body)+'</p></article>').join('')||'<p class="auth-note">Публикаций пока нет</p>')+(data.length>limit?'<button class="form-alt" id="feed-more">Показать ещё</button>':'');
+   '<h3>Публикации</h3>'+(posts.map(x=>'<article class="feed-post"><div><time>'+new Date(x.created_at).toLocaleString(locale(),{dateStyle:'medium',timeStyle:'short'})+'</time>'+(own?'<button data-drop="'+x.id+'" aria-label="Удалить пост">'+glyph('delete')+'</button>':'')+'</div>'+(x.has_photo?'<img loading="lazy" alt="Фото поста" data-feed="'+x.id+'">':'')+'<p>'+esc(x.body)+'</p></article>').join('')||'<p class="auth-note">Публикаций пока нет</p>')+(data.length>limit?'<button class="form-alt" id="feed-more">Показать ещё</button>':'');
   if($('#feed-more'))$('#feed-more').onclick=()=>{limit+=18;render()};
   for(const x of feedRows.filter(x=>x.has_photo)){
    if(run!==profileRun||!target.isConnected)return;
@@ -390,7 +391,7 @@ async function enroll(){
  for(const factor of list.data.all.filter(f=>f.factor_type==='totp'&&f.status==='unverified')){
    const r=await sb.auth.mfa.unenroll({factorId:factor.id});if(r.error)throw r.error;
  }
- const r=await sb.auth.mfa.enroll({factorType:'totp',friendlyName:'NEX '+new Date().toLocaleString('ru-RU')});
+ const r=await sb.auth.mfa.enroll({factorType:'totp',friendlyName:'NEX '+new Date().toLocaleString(locale())});
  if(r.error)throw r.error;
  enrollment=r.data;
  if(!unlocked)return;
@@ -475,13 +476,14 @@ function statusLine(){
  const line=$('#peer-username');
  line.classList.toggle('live',!!activity||!!peer&&!!visit?.online);
  $('#peer-avatar').classList.toggle('present',!!peer&&!!visit?.online);
- if(activity){line.textContent=activity+'…';return}
+ if(activity){line.textContent=ui(activity)+'…';return}
  if(activeRoom){line.textContent=roomLabel(activeRoom);return}
- if(visit?.online){line.textContent='в сети';return}
+ if(visit?.online){line.textContent=ui('в сети');return}
  if(!visit?.visited){line.textContent=peer.status_text||'@'+peer.username;return}
  const date=new Date(visit.visited),n=Math.max(0,Math.floor((Date.now()-date)/60000));
- line.textContent='был(а) '+(!n?'только что':n<=15?new Intl.RelativeTimeFormat('ru').format(-n,'minute'):date.toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))
+ line.textContent=ui('был(а)')+' '+(!n?ui('только что'):n<=15?new Intl.RelativeTimeFormat(locale()).format(-n,'minute'):date.toLocaleString(locale(),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))
 }
+window.addEventListener('nex:language',statusLine);
 async function checkVisit(){
  const c=thread();if(!peer||!unlocked)return;
  const r=await sb.rpc('nex_visit',{who:c.t});
@@ -686,7 +688,7 @@ function lockVoice(){
 }
 async function startVoice(touch=null){
  const c=thread(),g=generation,video=roundMode;if(!c||recording||requestingMic||uploading)return;
- let stream,cam;requestingMic=true;
+ let stream,cam;requestingMic=true;$('#float-hint')?.remove();
  try{
   if(!window.MediaRecorder||!navigator.mediaDevices?.getUserMedia)throw Error('unsupported');
   if(video){
@@ -694,7 +696,7 @@ async function startVoice(touch=null){
    cam=await lens(view,$('#flip-camera'),'round',lockVoice,()=>{cancelVoice();hint('Камера недоступна')});
    stream=cam.stream
   }else stream=await navigator.mediaDevices.getUserMedia({audio:true});
-  if(!current(c)||g!==generation||document.hidden||(touch&&touch!==gesture)){
+  if(!current(c)||g!==generation||document.hidden||(video&&cameraStage.hidden)||(touch&&touch!==gesture)){
    stream.getTracks().forEach(t=>t.stop());cam?.close();closeStage();return
   }
   const rec=new MediaRecorder(stream,recorderOptions(video));
@@ -788,7 +790,7 @@ function showMenu(m,x,y){
  if(!threadRows.has(m.id)&&!m.media)options.unshift(['view','Посмотреть']);
  if(own||peer||activeRoom?.owner_id===user.id)options.push(['pin',m.pinned_at?'Открепить':'Закрепить']);
  if(own)options.push(['delete','Удалить']);
- putMenu('<div class="mark-strip">'+marks.map(mark=>'<button data-emoji="'+mark+'">'+mark+'</button>').join('')+'</div><div class="menu-name">'+new Date(m.created_at).toLocaleString('ru-RU',{dateStyle:'medium',timeStyle:'short'})+'</div>'+options.map(menuItem).join(''),x,y);
+ putMenu('<div class="mark-strip">'+marks.map(mark=>'<button data-emoji="'+mark+'">'+mark+'</button>').join('')+'</div><div class="menu-name">'+new Date(m.created_at).toLocaleString(locale(),{dateStyle:'medium',timeStyle:'short'})+'</div>'+options.map(menuItem).join(''),x,y);
 }
 const listBox=$('#private-messages');
 const targetRow=e=>threadRows.get(e.target.closest('[data-message]')?.dataset.message);
@@ -1444,7 +1446,7 @@ document.addEventListener('click',async e=>{
    case'room':openRoom(rooms.find(r=>r.id===b.dataset.id));break;
    case'room-remove':if(activeRoom&&activeRoom.owner_id===user.id){const r=await sb.from('nex_room_members').delete().eq('room_id',activeRoom.id).eq('user_id',b.dataset.id);if(r.error)throw r.error;await roomInfo()}break;
    case'room-leave':if(activeRoom){const r=await sb.from('nex_room_members').delete().eq('room_id',activeRoom.id).eq('user_id',user.id);if(r.error)throw r.error;dialog.close();closePeer();refreshRooms()}break;
-   case'pick-status':b.closest('form').elements.status_text.value=b.dataset.value;document.querySelectorAll('.status-picks button').forEach(el=>el.classList.toggle('chosen',el===b));break;
+   case'pick-status':b.closest('form').elements.status_text.value=ui(b.dataset.value);document.querySelectorAll('.status-picks button').forEach(el=>el.classList.toggle('chosen',el===b));break;
    case'edit-profile':profileForm(true);break;
    case'security':await security();break;
    case'change-password':passwordForm();break;

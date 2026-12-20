@@ -1,5 +1,5 @@
-import {badge} from './identity.js?v=70';
-import {notificationPrefs,saveNotificationPrefs,notice,incoming,playTone,activeSubscription,pushSupported,enablePush,disablePush,syncPushPrefs,randomHex,qrImage} from './extras.js?v=70';
+import {badge} from './identity.js?v=71';
+import {notificationPrefs,saveNotificationPrefs,notice,incoming,playTone,activeSubscription,pushSupported,enablePush,disablePush,syncPushPrefs,randomHex,qrImage} from './extras.js?v=71';
 
 const $=s=>document.querySelector(s), root=$('#app'), gate=$('#gate'), dialog=$('#account-dialog');
 const URL_BASE='https://gngipfezkloewlwmpqer.supabase.co', KEY='sb_publishable_1PG7y_l63ZoGZD56wIkd7g_63V-E0uJ';
@@ -175,15 +175,26 @@ function recoveryForm(){
 async function startQR(){
  if(handheld()){auth('login');return}
  const run=++qrRun,id=crypto.randomUUID(),scan=randomHex(24),pc=randomHex(24);
- modal('Вход по QR-коду','<p class="gate-copy">Откройте камеру телефона, на котором уже вошли в NEX. Отсканируйте QR-код и подтвердите вход паролем на телефоне. Затем завершите вход здесь.</p><div id="qr-wait" class="qr-card">Создаём код…</div><p id="account-error" class="form-error" role="alert"></p>'+alt('copy-qr','Скопировать ссылку')+alt('login','Вход по почте'));
+ modal('Вход по QR-коду','<p class="gate-copy">Откройте камеру телефона, на котором уже вошли в NEX. Отсканируйте QR-код и подтвердите вход паролем на телефоне. Компьютер войдёт автоматически; если включена 2FA, потребуется её код.</p><div id="qr-wait" class="qr-card">Создаём код…</div><p id="account-error" class="form-error" role="alert"></p>'+alt('copy-qr','Скопировать ссылку')+alt('login','Вход по почте'));
  try{
-  await callSecurity('pair_create',{id,scan,pc},false);if(run!==qrRun||!$('#qr-wait'))return;
+  const keys=await crypto.subtle.generateKey({name:'RSA-OAEP',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['encrypt','decrypt']);
+  const public_key=await crypto.subtle.exportKey('jwk',keys.publicKey);if(run!==qrRun||!$('#qr-wait'))return;
+  await callSecurity('pair_create',{id,scan,pc,public_key},false);if(run!==qrRun||!$('#qr-wait'))return;
   qrLink=REDIRECT+'#pair='+id+'.'+scan;
   try{const img=await qrImage(qrLink);if(run!==qrRun||!$('#qr-wait'))return;const el=document.createElement('img');el.src=img;el.alt='QR-код входа в NEX';$('#qr-wait').replaceChildren(el)}catch{$('#qr-wait').textContent='QR-код не загрузился. Скопируйте ссылку и откройте её на телефоне.'}
   const tick=async()=>{
    if(run!==qrRun||!$('#qr-wait'))return;
    try{const res=await callSecurity('pair_poll',{id,pc},false);
     if(run!==qrRun||!$('#qr-wait'))return;
+    if(res.sealed){
+      const bytes=v=>Uint8Array.from(atob(v),c=>c.charCodeAt(0));
+      const keyBytes=await crypto.subtle.decrypt({name:'RSA-OAEP'},keys.privateKey,bytes(res.sealed.key));
+      const aes=await crypto.subtle.importKey('raw',keyBytes,'AES-GCM',false,['decrypt']);
+      const clear=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(res.sealed.iv),additionalData:new TextEncoder().encode(id)},aes,bytes(res.sealed.data));
+      const tokens=JSON.parse(new TextDecoder().decode(clear));
+      if(run!==qrRun||!$('#qr-wait')||unlocked)return;
+      qrRun++;busy=true;try{const session=await sb.auth.setSession({access_token:tokens.access_token,refresh_token:tokens.refresh_token});if(session.error)throw session.error;await syncSession(session.data.session)}catch(e){auth('login');error('Не удалось завершить вход по QR. Создайте новый код.')}finally{busy=false}return;
+    }
     if(res.email){qrRun++;auth('login',res.email);return}
     setTimeout(tick,2500);
    }catch(e){if(run===qrRun&&$('#qr-wait')){$('#qr-wait').textContent='Срок действия кода истёк или соединение прервано.';error('Создайте новый QR-код.');$('#qr-wait').insertAdjacentHTML('afterend','<button class="secondary-primary" data-nex="qr">Новый QR-код</button>')}}
@@ -193,7 +204,7 @@ async function startQR(){
 async function showPairOrTarget(){
  if(!unlocked||issuedCodes)return;
  if(pairClaim){
-  modal('Подтвердить вход на ПК','<p class="auth-note">Подтвердите только QR-код, который открыт на вашем собственном компьютере. На компьютере также потребуется пароль и, если включена, 2FA.</p><form id="nex-pair-approve">'+field('Пароль аккаунта','password','password','autocomplete="current-password" maxlength="256"')+submit('Подтвердить вход')+'</form>'+alt('pair-cancel','Отменить')+'');return;
+  modal('Подтвердить вход на ПК','<p class="auth-note">Подтвердите только QR-код, который открыт на вашем собственном компьютере. Пароль подтвердит вход на компьютере. Если включена 2FA, компьютер дополнительно попросит её код.</p><form id="nex-pair-approve">'+field('Пароль аккаунта','password','password','autocomplete="current-password" maxlength="256"')+submit('Подтвердить вход')+'</form>'+alt('pair-cancel','Отменить')+'');return;
  }
  if(pendingTarget){const target=pendingTarget;pendingTarget=null;await openTarget(target)}
 }
@@ -484,7 +495,7 @@ document.addEventListener('submit',async e=>{
    await callSecurity('recover',{username:normalize(d.get('username')),code:d.get('code'),password:d.get('password')},false);
    modal('Пароль изменён','<p class="auth-note">Код использован. Войдите с новым паролем. Если была подключена 2FA, потребуется код из Authenticator.</p>'+alt('login','Войти'));
   }else if(form.id==='nex-pair-approve'){
-   if(!pairClaim)return;await callSecurity('pair_approve',{...pairClaim,password:d.get('password')});pairClaim=null;modal('Устройство подтверждено','<p class="auth-note">Теперь завершите вход на компьютере паролем и 2FA, если она включена.</p>'+alt('close','Готово'));
+   if(!pairClaim)return;const result=await callSecurity('pair_approve',{...pairClaim,password:d.get('password')});pairClaim=null;modal('Устройство подтверждено','<p class="auth-note">'+(result.session?'Компьютер войдёт автоматически. Если включена двухфакторная защита, введите её код на компьютере.':'На компьютере установлена предыдущая версия. Завершите вход паролем и 2FA, если она включена.')+'</p>'+alt('close','Готово'));
   }else if(form.id==='nex-pair-link'){
    acceptPair(d.get('link'));
   }else if(form.id==='nex-phone-start'){

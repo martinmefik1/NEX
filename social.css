@@ -60,7 +60,11 @@ button[data-legal]:not(.terms-close){color:var(--accent);font-weight:550}
 .wave-line:focus-within{outline:1px dotted currentColor}.speed{min-width:40px;padding:3px}
 #mic-btn{touch-action:none;user-select:none;-webkit-touch-callout:none;-webkit-user-select:none}
 #voice-bar{min-height:46px;gap:3px}#voice-bar button{font-size:13px}#voice-tip{font-size:11px;color:var(--muted);text-align:center}
-#voice-time{white-space:nowrap}
+#voice-time{white-space:nowrap;font-variant-numeric:tabular-nums}
+#voice-time:before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;background:#ff5468;animation:recording-pulse 1.2s ease-in-out infinite alternate}
+@keyframes recording-pulse{to{opacity:.35}}
+#private-note{width:fit-content;max-width:95%;padding:5px 12px;border:0;border-radius:16px;line-height:1.35}
+#message-form .send-btn,#message-form #mic-btn{margin-left:5px}
 #camera-preview,.video-round{width:clamp(159px,52vw,247px);height:clamp(159px,52vw,247px);border-radius:50%;object-fit:cover;display:block;background:#182236}
 #camera-preview{display:block;margin:10px auto;transform:scaleX(-1);box-shadow:0 0 0 4px var(--accent-soft)}
 .round-shell{position:relative;cursor:pointer;border-radius:50%;overflow:hidden}

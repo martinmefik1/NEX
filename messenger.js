@@ -105,7 +105,6 @@ $('#gate-content').addEventListener('pointerleave',()=>{
 }); 
 
 function auth(mode='login',prefill=''){qrRun++;
- if(!sb){modal('Нет подключения','<p class="gate-copy">Не удалось подключиться к сервису авторизации.</p><button class="form-primary" data-nex="retry">Повторить</button>');return;}
  if(mode==='signup')modal('Создать аккаунт','<p class="gate-copy">Бесплатная регистрация · <button type="button" data-legal="offer">Проект оферты</button></p><form id="nex-signup">'+field('Имя','display_name','text','maxlength="60" autocomplete="nickname" placeholder="Как вас зовут"')+idField()+field('Электронная почта','email','email',authEmail)+field('Пароль','password','password','minlength="8" autocomplete="new-password"')+field('Повторите пароль','confirm','password','minlength="8" autocomplete="new-password"')+submit('Зарегистрироваться')+'</form>'+alt('login','Уже есть аккаунт? Войти'));
  else if(mode==='reset')modal('Восстановление пароля','<form id="nex-reset">'+field('Электронная почта','email','email',authEmail)+submit('Отправить ссылку')+'</form>'+alt('login','Вернуться ко входу'));
  else modal('Войти в NEX','<p class="gate-copy">Введите почту и пароль своего аккаунта.</p><form id="nex-login">'+field('Электронная почта','email','email',authEmail+' value="'+esc(prefill)+'"')+field('Пароль','password','password','autocomplete="current-password"')+submit('Войти')+'</form>'+alt('signup','Создать аккаунт')+alt('recover','Забыли пароль?')+(handheld()?'':alt('qr','Вход по QR-коду')));
@@ -129,6 +128,7 @@ const profileLink=p=>REDIRECT+'?u='+encodeURIComponent(p.username);
 async function profileLinkOpen(){
  if(!linkPending||!unlocked||issuedCodes)return;
  const name=normalize(linkPending);linkPending=null;
+ const url=new URL(location.href);url.searchParams.delete('u');history.replaceState(history.state,'',url);
  if(!validName(name))return;
  const g=generation,r=await sb.from('nex_profiles').select(columns).eq('username',name).maybeSingle();
  if(g!==generation)return;
@@ -1009,7 +1009,10 @@ async function chatCommand(c,cmd){
  const k={pin:'pinned',flag:'flagged',mute:'muted'}[cmd];if(k)await updatePref(c,{[k]:!p[k]})
 }
 function memberPicker(exclude=[]){
- const options=chats.filter(x=>!exclude.includes(x.person.id)&&x.person.id!==user.id&&!rowPrefs({action:'peer',id:x.person.id}).cleared);
+ const options=chats.filter(x=>{
+  const {cleared}=getPrefs({k:'dm',t:x.person.id});
+  return !exclude.includes(x.person.id)&&x.person.id!==user.id&&(!cleared||x.last?.created_at>cleared)
+ });
  return '<label class="form-field">Добавить по @ID<textarea name="usernames" rows="2" placeholder="@alex, @maria"></textarea></label>'+(options.length?'<h3 class="picker-title">Недавние чаты</h3><div class="picker-list">'+options.map(({person:p})=>'<label class="pick-person">'+avatar(p)+'<span>'+esc(p.display_name)+verified(p)+'<small>@'+esc(p.username)+'</small></span><input type="checkbox" name="picked" value="'+p.id+'" '+(pickedMembers.has(p.id)?'checked':'')+'></label>').join('')+'</div>':'')
 }
 document.addEventListener('change',e=>{
@@ -1032,7 +1035,11 @@ function paintMarks(){
 async function fetchMarks(){
  const c=thread(),seq=++reactionSeq;if(!c||!threadRows.size)return;
  const r=await sb.from('nex_reactions').select('*').in(c.k,[...threadRows.keys()]);
- if(current(c)&&seq===reactionSeq&&!r.error){reactions=r.data;paintMarks()}
+ if(current(c)&&seq===reactionSeq&&!r.error){
+  const sc=$('#private-scroll'),bottom=sc.scrollHeight-sc.scrollTop-sc.clientHeight<20;
+  reactions=r.data;paintMarks();
+  if(bottom)sc.scrollTop=sc.scrollHeight
+ }
 }
 async function react(m,mark){
  if(!marks.includes(mark))return;
@@ -1148,7 +1155,10 @@ function clearChats(){onlinePeople.clear();prefsByThread.clear();shownProfile=nu
  if(location.hash==='#dm')history.replaceState(null,'',location.pathname+location.search);
  if(channel){sb.removeChannel(channel);channel=null}
 }
+let initialSession=true;
 async function syncSession(session){
+ const initial=initialSession;initialSession=false;
+ if(initial&&!session?.user&&!user&&$('#gate-content form,#qr-wait,.welcome-pal'))return;
  const g=++generation;
  if(user?.id!==session?.user?.id){recoveryChecked=false;issuedCodes=null;dialog.classList.remove('codes-open')}
  setAccess(false);clearChats();profile=null;user=session?.user||null;enrollment=null;mfaFactor=null;
@@ -1214,7 +1224,6 @@ async function currentSession(){const r=await sb.auth.getSession();if(r.error)th
 function hasSessionHint(){try{return !!localStorage.getItem('sb-gngipfezkloewlwmpqer-auth-token')}catch{return false}}
 async function boot(){
  try{
-  if(!hasSessionHint())prepareQR();
   if(!hasSessionHint()&&!location.hash&&!location.search.includes('code='))welcome();
   const {createClient}=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/+esm');
   sb=createClient(URL_BASE,KEY,{auth:{storageKey:'sb-gngipfezkloewlwmpqer-auth-token',storage:window.localStorage,flowType:'pkce',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
@@ -1311,7 +1320,8 @@ document.addEventListener('click',async e=>{
 });
 document.addEventListener('submit',async e=>{
  const form=e.target,formId=form.getAttribute("id")||"";if(!formId.startsWith('nex-')&&formId!=='message-form')return;
- e.preventDefault();if(!sb||busy)return;
+ e.preventDefault();if(busy)return;
+ if(!sb){error('Подключаемся к NEX. Повторите через несколько секунд.');return}
  if(!unlocked&&!['nex-desktop-login','nex-signup','nex-login','nex-reset','nex-recover','nex-new-password','nex-profile','nex-mfa'].includes(formId))return;
  busy=true;const btn=form.querySelector('button[type=submit]');if(btn)btn.disabled=true;const d=new FormData(form);error('');
  try{

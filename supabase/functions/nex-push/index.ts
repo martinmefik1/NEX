@@ -49,7 +49,7 @@ async function deliver(req:Request,x:any){
   users=members.data.map(m=>m.user_id);title=room.data.title;target="room:"+m.room_id;
  }else users=[m.recipient_id];
  if(!users.length)return reply({sent:0});
- const subscriptions=await admin.from("nex_push_subscriptions").select("endpoint,p256dh,auth_key,preview").in("user_id",users).limit(1000);
+ const subscriptions=await admin.from("nex_push_subscriptions").select("endpoint,p256dh,auth_key,preview,foreground_until").in("user_id",users).limit(1000);
  if(subscriptions.error)throw Error("subscriptions");
  if(!subscriptions.data.length)return reply({sent:0});
  const c=await config();let sent=0,failed=0;
@@ -58,7 +58,9 @@ async function deliver(req:Request,x:any){
  for(let i=0;i<subscriptions.data.length;i+=20){
   await Promise.all(subscriptions.data.slice(i,i+20).map(async s=>{
    if(!validEndpoint(s.endpoint))return;
-   const body=s.preview?(x.kind==="room"?sender+": ":"")+String(m.body).slice(0,200):"Новое сообщение";
+   if(s.foreground_until && Date.parse(s.foreground_until)>Date.now())return;
+   const preview=m.media==="voice"?"Голосовое сообщение":m.media==="photo"?"Фотография":m.media==="file"?"Файл · "+m.body:String(m.body).startsWith("Стикер · ")?"Стикер":String(m.body);
+   const body=s.preview?(x.kind==="room"?sender+": ":"")+preview.slice(0,200):"Новое сообщение";
    const payload=JSON.stringify({title:s.preview?title:"NEX",body,target,tag:"nex-"+m.id});
    try{
     await webpush.sendNotification({endpoint:s.endpoint,keys:{p256dh:s.p256dh,auth:s.auth_key}},payload,options);sent++;

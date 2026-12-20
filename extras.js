@@ -8,12 +8,12 @@ function unlockSound(){
  try{const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return;context ||=new Audio();if(context.state==='suspended')context.resume().catch(()=>{})}catch{}
 }
 document.addEventListener('pointerdown',unlockSound,{passive:true});document.addEventListener('keydown',unlockSound,{passive:true});
-export function playTone(){
+export function playTone(inside=false){
  if(!notificationPrefs().sound)return;
  try{
   if(!context||context.state!=='running')return;
   const t=context.currentTime;
-  [660,880].forEach((freq,i)=>{const osc=context.createOscillator(),gain=context.createGain();osc.type='sine';osc.frequency.value=freq;gain.gain.setValueAtTime(0,t+i*.09);gain.gain.linearRampToValueAtTime(.075,t+i*.09+.025);gain.gain.exponentialRampToValueAtTime(.001,t+i*.09+.22);osc.connect(gain);gain.connect(context.destination);osc.start(t+i*.09);osc.stop(t+i*.09+.25)});
+  (inside===true?[490]:[660,880]).forEach((freq,i)=>{const osc=context.createOscillator(),gain=context.createGain();osc.type='sine';osc.frequency.value=freq;gain.gain.setValueAtTime(0,t+i*.09);gain.gain.linearRampToValueAtTime(inside===true?.036:.075,t+i*.09+.025);gain.gain.exponentialRampToValueAtTime(.001,t+i*.09+.22);osc.connect(gain);gain.connect(context.destination);osc.start(t+i*.09);osc.stop(t+i*.09+.25)});
  }catch{}
 }
 let noticeTimer;

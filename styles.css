@@ -189,3 +189,36 @@ dialog{box-shadow:0 22px 85px #10162c33;border-radius:26px}dialog[open]{animatio
 @keyframes arrive{from{opacity:0;transform:translateY(7px) scale(.98)}to{opacity:1;transform:none}}
 #gate-content>*:not(.welcome-pal),.private-msg,.settings-group,.sticker-drawer,.sticker-grid,.profile-hero,.post{animation:arrive .22s ease-out}.settings-group:nth-of-type(3){animation-duration:.3s}.settings-group:nth-of-type(4){animation-duration:.38s}button{transition:background-color .17s,color .17s,scale .14s}button:active{scale:.97}.chat-row:hover{transition:background-color .2s}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* The sidebar owns both the conversation list and preference screens. */
+.sidebar.preferences>:not(#settings-panel):not(.mobile-nav):not(#account-dialog){display:none}
+.sidebar.preferences:has(#account-dialog[open]) #settings-panel{display:none}
+#settings-panel,.sidebar.preferences #account-dialog[open]:not(.codes-open){position:relative;display:block;inset:auto;flex:1;min-height:0;max-height:none;height:auto;width:100%;max-width:none;overflow:auto;overscroll-behavior:contain;border:none;border-radius:0;margin:0;padding:0 15px 20px;box-shadow:none;background:var(--bg);color:var(--text);animation:slide-panel .2s ease-out}
+.sidebar.preferences #account-dialog[open]:not(.codes-open){background:var(--panel)}
+.sidebar.preferences .modal-head{position:sticky;top:0;padding:15px 0 12px;margin:0 0 8px;z-index:5;background:inherit}
+.sidebar.preferences .modal-head h2{font-size:20px;overflow-wrap:anywhere}.sidebar.preferences .settings-name{font-size:14px;overflow-wrap:anywhere}.sidebar.preferences .settings-item{gap:9px;padding:11px 10px}.sidebar.preferences .settings-person strong{font-size:17px}.sidebar.preferences .settings-avatar{width:53px;height:53px;border-radius:18px}.sidebar.preferences .settings-item small{max-width:31%}.sidebar.preferences .settings-profile{padding:13px}.sidebar.preferences .settings-glyph{width:34px;height:34px}
+@keyframes slide-panel{from{opacity:.5;transform:translateX(-10px)}to{opacity:1;transform:none}}
+.mobile-nav{display:flex;align-items:stretch;justify-content:center;flex:none;height:auto}.mobile-nav button{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;line-height:1.2;font-size:13px;min-height:44px;padding:7px 4px;font-weight:600}.mobile-nav .nav-active{background:var(--accent-soft);color:var(--accent)}
+@media(max-width:700px){.mobile-nav button{flex-direction:column;gap:4px;font-size:11px}}
+.icon-btn,.new-chat,.send-btn,.sticker-toggle,.settings-glyph,.create-icon,.settings-chevron,[data-icon]:not(button),.chat-bottom .pin{display:inline-flex;align-items:center;justify-content:center;flex:none;line-height:1;padding:0}
+.icon-btn.back{display:none}@media(max-width:700px){.icon-btn.back{display:inline-flex}}
+.icon-btn svg,.create-icon svg,.settings-glyph svg,.new-chat svg,.send-btn svg,.settings-chevron svg,.mobile-nav svg,.channel-footer svg,.text-btn svg,.search svg{display:block;flex:none;margin:0;transform:none}
+.chat-bottom .pin{width:18px;height:18px;overflow:visible;margin-left:auto;color:var(--accent)}.chat-bottom .pin svg{width:17px;height:17px;overflow:visible}.chat-bottom #preview{min-width:0;flex:1}.chat-top time{flex:none}.chat-top .channel-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chat-top{align-items:center}.create-options .setting-row{display:flex;gap:13px;align-items:center;justify-content:flex-start}.create-options .setting-row strong{font-weight:600;flex:1}.create-options .setting-row>span:last-child{font-size:22px;color:var(--muted)}.create-options .create-icon{width:38px;height:38px;border-radius:13px}.create-icon svg{width:22px;height:22px}
+#people-results h3{margin:12px 12px 4px;font-size:13px;color:var(--muted)}#people-results .search-result{margin:3px 0;align-items:center;justify-content:flex-start;overflow:hidden}#people-results .search-result>span:last-child{min-width:0;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}.qr-card:not(:has(img)){height:260px;max-height:65vw}
+button.welcome-pal{border:0;padding:0;cursor:pointer;border-radius:22px;touch-action:manipulation}
+.greeting .pal-head{rotate:var(--lean,0deg);transition:rotate .24s ease-out}
+.greeting .pal-face{translate:var(--look,0px 0px);transition:translate .16s ease-out}
+.greeting .antenna{transform-box:fill-box;transform-origin:50% 100%;animation:nix-sway 1.35s ease-in-out infinite alternate}
+.greeting .antenna circle{filter:drop-shadow(0 0 5px #5be0d5aa)}
+.greeting .shoe{animation:nix-step 8s ease-in-out infinite;transform-origin:50% 20%}
+.greeting .shoe.second{animation-delay:-.6s}
+.greeting .pal-shadow{animation:nix-shade 8s ease-in-out infinite}
+.heart-eyes,.happy .blink-eye{visibility:hidden}.happy .heart-eyes{visibility:visible}
+.happy .pal-body{animation:nix-hop 1.15s ease-in-out}
+.happy .paw.left{animation:none;transform:rotate(95deg)}
+.happy .paw.right{animation:wave-pal .35s ease infinite}
+.happy .spark{animation:twinkle .48s ease infinite}
+@keyframes nix-sway{from{transform:rotate(-13deg)}to{transform:rotate(13deg)}}
+@keyframes nix-step{0%,55%,66%,70%,81%,85%,96%,100%{transform:none}60%,75%,90%{transform:translateY(-8px) rotate(21deg)}}
+@keyframes nix-shade{0%,54%,100%{transform:none}61%,76%,91%{transform:translateX(-7px) scale(.8)}68%,83%{transform:translateX(7px) scale(.82)}}
+@keyframes nix-hop{0%,100%{transform:none}12%,56%{transform:scale(1.09,.87)}32%{transform:translateY(-21px) rotate(-10deg) scale(.97,1.04)}72%{transform:translateY(-13px) rotate(9deg)}87%{transform:scale(1.04,.94)}}

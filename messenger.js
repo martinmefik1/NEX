@@ -90,7 +90,7 @@ function modal(title,body){
 const field=(label,name,type,extra='')=>'<label class="form-field">'+label+'<input name="'+name+'" type="'+type+'" '+extra+' required></label>';
 const submit=t=>'<button class="form-primary" type="submit">'+t+'</button><p class="form-error" id="account-error" role="alert"></p>';
 const alt=(action,title)=>'<button type="button" class="form-alt" data-nex="'+action+'">'+title+'</button>';
-const idField=(v='')=>'<label class="form-field">Уникальный @ID<div class="username-input"><span>@</span><input name="username" type="text" pattern="[a-zA-Z0-9_]{3,24}" maxlength="24" autocapitalize="none" spellcheck="false" autocomplete="off" placeholder="your_id" value="'+esc(v)+'" required></div></label><p class="auth-note">От 3 до 24 символов: латинские буквы, цифры и _ . Другие пользователи смогут найти вас по этому ID.</p>';
+const idField=(v='')=>'<label class="form-field">Уникальный @ID<div class="username-input"><span>@</span><input name="username" type="text" pattern="[a-zA-Z0-9_]{3,24}" maxlength="24" autocapitalize="none" spellcheck="false" autocomplete="off" placeholder="your_id" value="'+esc(v)+'" required></div></label><p class="auth-note">По этому ID вас найдут в поиске. Используйте от 3 до 24 латинских букв, цифр или знаков подчёркивания.</p>';
 const codeField=()=>field('Код подтверждения','code','text','inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000"');
 const authEmail='autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="name@example.com"';
 function welcome(){
@@ -139,6 +139,9 @@ function profileForm(edit=false){
   '<label class="form-field">О себе<textarea name="bio" maxlength="180" rows="3" placeholder="Расскажите о себе">'+esc(profile?.bio)+'</textarea></label>'+
   input('city','Город',60)+input('occupation','Чем занимаюсь',80)+input('website','Сайт',240,'url')+phone+submit('Сохранить профиль')+'</form>'+(!edit?alt('logout','Выйти из аккаунта'):''));
  const form=$('#nex-profile');
+ form.elements.hex_color.onblur=e=>{
+  if(!hex(e.target.value.toLowerCase())){e.target.value=form.elements.custom_color.value;hint('Укажите шесть цифр или букв от A до F после #')}
+ };
  function pick(c){
   const area=form.querySelector('.own-color');
   area.classList.toggle('selected',hex(c));form.dataset.color=c;
@@ -147,11 +150,16 @@ function profileForm(edit=false){
  }
  pick(color);
  form.elements.custom_color.oninput=e=>{form.elements.hex_color.value=e.target.value;pick(e.target.value)};
- form.elements.hex_color.oninput=e=>{const c=e.target.value.toLowerCase();if(hex(c))pick(c)};
+ form.elements.hex_color.oninput=e=>{
+  let c=e.target.value.toLowerCase();
+  if(/^[0-9a-f]{6}$/.test(c)){c='#'+c;e.target.value=c}
+  if(hex(c))pick(c)
+ };
  form.onchange=e=>{if(e.target.name==='profile_color'){pick(e.target.value);form.elements.hex_color.value=form.elements.custom_color.value}};
  if(edit)readNumber(profile.id,form)
 }
 async function readNumber(id,node){
+ if(!node)return;
  const r=await sb.from('nex_card_numbers').select('number_text,visible').eq('actor',id).maybeSingle();
  if(!node.isConnected)return;
  if(node.tagName==='FORM'){
@@ -1576,14 +1584,20 @@ document.addEventListener('submit',async e=>{
    const number_text=String(d.get('contact')||'').replace(/[ ()-]/g,''),visible=d.has('show_phone');
    if((visible||number_text)&&!/^\+[1-9][0-9]{7,14}$/.test(number_text)){error('Введите номер с кодом страны, начиная с +');return}
    if(!validName(values.username)||!values.display_name){error('Укажите имя и допустимый уникальный @ID.');return}
-   if(profile&&d.has('contact')){
-    const num=await sb.from('nex_card_numbers').upsert({number_text,visible},{onConflict:'actor'});
-    if(num.error)throw num.error
-   }
-   const r=profile?await sb.from('nex_profiles').update(values).eq('id',user.id).select('profile_color').single():await sb.from('nex_profiles').insert(values);
+   const r=profile?await sb.rpc('nex_save_profile',{
+    details:values,contact_number:d.has('contact')?number_text:null,show_contact:visible
+   }):await sb.from('nex_profiles').insert(values);
    if(r.error)throw r.error;
    if(profile&&unlocked){
-    Object.assign(profile,values,r.data||{});root.dataset.profileName=profile.display_name;root.dataset.profileId='@'+profile.username;root.dataset.profileAvatar=safeAvatar(profile);root.dataset.profileColor=avatarColor(profile);$('#account-btn').innerHTML=esc('@'+profile.username)+verified(profile);account();
+    Object.assign(profile,values);root.dataset.profileName=profile.display_name;root.dataset.profileId='@'+profile.username;root.dataset.profileAvatar=safeAvatar(profile);root.dataset.profileColor=avatarColor(profile);$('#account-btn').innerHTML=esc('@'+profile.username)+verified(profile);
+    const setting=$('#settings-panel .settings-person');
+    if(setting){
+     const pic=setting.querySelector('.settings-avatar');
+     setProfileColor(pic,avatarColor(profile));pic.innerHTML=avatarInner(profile);
+     setting.querySelector('strong').innerHTML=esc(profile.display_name)+verified(profile);
+     setting.querySelector('small').textContent='@'+profile.username
+    }
+    account();
    }else await syncSession(await currentSession());
   }else if(formId==='nex-mfa'||formId==='nex-enroll'){
    const factorId=formId==='nex-enroll'?enrollment?.id:(d.get('factor')||mfaFactor);

@@ -25,7 +25,7 @@ fetchFile=async()=>{const rate=8000,n=rate*7,a=new ArrayBuffer(44+n*2),v=new Dat
 openPeer(partner);
 window.testRecovery=recoveryPanel;
 window.uploads=[];
-sb.storage={from:()=>({upload:async(path,blob)=>{window.uploads.push({type:blob.type,size:blob.size});return {}}})};
+sb.storage={from:()=>({upload:async(path,blob)=>{window.lastUpload=blob;window.uploads.push({type:blob.type,size:blob.size});return {}}})};
 window.sent=[];
 const origFrom=sb.from;
 sb.from=name=>{
@@ -33,6 +33,15 @@ sb.from=name=>{
  q.insert=async row=>{window.sent.push(row);return {}};
  q.maybeSingle=async()=>({data:partner});
  return q
+};
+window.showMedia=async()=>{
+ const originalFile=fetchFile;
+ const canvas=document.createElement('canvas');canvas.width=110;canvas.height=240;
+ const ctx=canvas.getContext('2d');ctx.fillStyle='orange';ctx.fillRect(0,0,110,240);
+ const recorded=URL.createObjectURL(window.lastUpload);
+ fetchFile=async m=>m.media==='round'?recorded:m.media==='photo'?canvas.toDataURL():originalFile(m);
+ for(const media of ['photo','round'])threadData.push({id:'m'+media,sender_id:'me',body:media,media,created_at:postTime});
+ await loadThread();
 };
 window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(partner),created_at:postTime});return loadThread()};
 `;
@@ -63,6 +72,13 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
   const data=img.toString('base64');
   for(let i=0;i<data.length;i+=3200)console.log('NEXSHOT-'+key+' '+data.slice(i,i+3200));
  }
+ await page.addInitScript(()=>{
+  const real=CanvasRenderingContext2D.prototype.drawImage;
+  CanvasRenderingContext2D.prototype.drawImage=function(video,...r){
+   if(video.id==='camera-preview')window.lastCrop=[video.videoWidth,video.videoHeight,...r];
+   return real.call(this,video,...r)
+  }
+ });
  await page.goto('https://nex.invalid/');
  await page.waitForSelector('.wave-toggle');
  assert(await page.locator('#peer-avatar.present').count());
@@ -147,6 +163,30 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
   assert(clip.size>100&&clip.type.startsWith(video?'video/':'audio/'));
   console.log('Release to send passed',clip.type)
  }
+ const crop=await page.evaluate(()=>window.lastCrop);
+ const [w,h,x,y,sw,sh]=crop;
+ assert(Math.abs(x+sw/2-w/2)<1&&Math.abs(y+sh/2-h/2)<1&&Math.abs(sw-sh)<1);
+ assert(Math.abs(sw-414/Math.max(414/w,810/h))<1);
+ await page.evaluate(()=>window.showMedia());
+ await page.locator('#private-scroll').evaluate(el=>el.scrollTop=el.scrollHeight);
+ await page.waitForSelector('.media-slot img');
+ await page.waitForFunction(()=>document.querySelector('.video-round')?.readyState>=2);
+ for(const media of ['round','photo']){
+   const style=await page.locator('[data-message=m'+media+'] .private-bubble').evaluate(el=>[getComputedStyle(el).backgroundColor,getComputedStyle(el).padding]);
+   assert.deepEqual(style,['rgba(0, 0, 0, 0)','0px'])
+ }
+ console.log('Centered square camera output, video decode + transparent photo and round passed');
+ await page.locator('#attach-btn').click();
+ await page.locator('[data-pick=camera]').click();
+ await page.locator('.shutter:enabled').click();
+ await page.waitForSelector('.media-preview img');
+ await page.locator('.picker-close').click();
+ await page.locator('#attach-btn').click();
+ const [chooser]=await Promise.all([page.waitForEvent('filechooser'),page.locator('[data-pick=file]').click()]);
+ await chooser.setFiles({name:'Note.txt',mimeType:'text/plain',buffer:Buffer.from('test')});
+ assert.equal(await page.locator('.clip-meta strong').innerText(),'Note.txt');
+ await page.locator('.picker-close').click();
+ console.log('Camera photo and document preview passed');
  await page.locator('[data-nex=back]').click();
  await page.locator('.real-chat').click({button:'right'});
  await page.waitForSelector('#msg-menu [data-cmd=pin]');
@@ -187,6 +227,12 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  assert.equal(await page.locator('[name=usernames]').count(),1);
  await page.locator('#account-dialog [aria-label="Закрыть"]').click();
  await page.locator('.mobile-nav [data-action=settings]').click();
+ await page.evaluate(()=>Object.defineProperty(navigator,'userAgent',{configurable:true,value:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1'}));
+ await page.locator('[data-nex=devices]').click();
+ const info=await page.locator('.device-card strong').innerText();
+ assert.equal(info,'iPhone · Safari');
+ await page.locator('#account-dialog [data-action=settings]').click();
+ console.log('iPhone and Safari label from user agent passed');
  await page.locator('[data-action=appearance]').click();
  await page.locator('button[data-theme=wine]').click();
  await page.locator('#custom-accent').fill('#cc405e');

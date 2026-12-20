@@ -76,7 +76,7 @@ QR-код|QR code|Código QR|QR-Code|Code QR|QR kodu
 Редактировать профиль|Edit profile|Editar perfil|Profil bearbeiten|Modifier le profil|Profili düzenle
 Официальный аккаунт NEX|Official NEX account|Cuenta oficial de NEX|Offizielles NEX-Konto|Compte officiel NEX|Resmî NEX hesabı
 Уникальный @ID|Unique @ID|@ID único|Eindeutige @ID|@ID unique|Benzersiz @ID
-От 3 до 24 символов: латинские буквы, цифры и _ . Другие пользователи смогут найти вас по этому ID.|Use 3–24 Latin letters, digits or underscores. Others can find you by this ID.|Usa de 3 a 24 letras latinas, números o guiones bajos. Pueden buscarte por este ID.|3–24 lateinische Buchstaben, Ziffern oder Unterstriche. Andere finden dich über diese ID.|3 à 24 lettres latines, chiffres ou traits de soulignement. Cet ID permet de vous retrouver.|3–24 Latin harfi, rakam veya alt çizgi kullanın. Diğerleri sizi bu kimlikle bulabilir.
+По этому ID вас найдут в поиске. Используйте от 3 до 24 латинских букв, цифр или знаков подчёркивания.|Use 3–24 Latin letters, digits or underscores. Others can find you by this ID.|Usa de 3 a 24 letras latinas, números o guiones bajos. Pueden buscarte por este ID.|3–24 lateinische Buchstaben, Ziffern oder Unterstriche. Andere finden dich über diese ID.|3 à 24 lettres latines, chiffres ou traits de soulignement. Cet ID permet de vous retrouver.|3–24 Latin harfi, rakam veya alt çizgi kullanın. Diğerleri sizi bu kimlikle bulabilir.
 Цвет профиля|Profile color|Color del perfil|Profilfarbe|Couleur du profil|Profil rengi
 Свой цвет|Custom color|Personalizado|Eigene Farbe|Personnalisée|Özel renk
 Имя|Name|Nombre|Name|Nom|Ad

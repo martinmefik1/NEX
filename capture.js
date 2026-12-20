@@ -31,11 +31,18 @@ export const recorderOptions=video=>{
  const mimeType=list.find(x=>MediaRecorder.isTypeSupported(x));
  return {...(mimeType?{mimeType}:{}),audioBitsPerSecond:64000,...(video?{videoBitsPerSecond:1750000}:{})}
 };
-function draw(ctx,video){
+function draw(ctx,video,round=false){
  const {width:w,height:h}=ctx.canvas,{videoWidth:vw,videoHeight:vh}=video;
  if(!vw||!vh||video.readyState<2)return;
- const scale=Math.max(w/vw,h/vh);
- ctx.drawImage(video,(w-vw*scale)/2,(h-vh*scale)/2,vw*scale,vh*scale,0,0,w,h)
+ // On a tall phone the camera fills the viewport. Save precisely the square
+ // inside the circle guide, including the zoom of object-fit:cover.
+ let scale=Math.max(w/vw,h/vh);
+ if(round&&video.clientWidth&&video.clientHeight&&matchMedia('(max-width:700px)').matches){
+  const cover=Math.max(video.clientWidth/vw,video.clientHeight/vh);
+  scale=cover*w/Math.min(video.clientWidth,video.clientHeight)
+ }
+ const sw=Math.min(vw,w/scale),sh=Math.min(vh,h/scale);
+ ctx.drawImage(video,(vw-sw)/2,(vh-sh)/2,sw,sh,0,0,w,h)
 }
 // One output track stays attached to MediaRecorder while the input camera changes.
 export async function lens(view,flip,kind,onLock=()=>{},onFail=()=>{}){
@@ -56,7 +63,7 @@ export async function lens(view,flip,kind,onLock=()=>{},onFail=()=>{}){
  try{
   flip.disabled=true;await open(facing,true);
   if(kind!=='photo'){
-   const step=()=>{if(disposed)return;draw(ctx,view);frame=requestAnimationFrame(step)};
+   const step=()=>{if(disposed)return;draw(ctx,view,kind==='round');frame=requestAnimationFrame(step)};
    step();
    output=canvas.captureStream(24);
    for(const track of audio.getAudioTracks())output.addTrack(track)
@@ -67,7 +74,7 @@ export async function lens(view,flip,kind,onLock=()=>{},onFail=()=>{}){
    const last=facing,want=last==='user'?'environment':'user';
    stop(camera);
    try{await open(want,false);if(facing!==want)hint('Вторая камера недоступна')}
-   catch{if(!disposed)try{await open(last,false);hint('Не удалось сменить камеру')}catch{if(!disposed){cleanup();onFail()}}}
+   catch{if(!disposed)try{stop(camera);await open(last,false);hint('Не удалось сменить камеру')}catch{if(!disposed){cleanup();onFail()}}}
    finally{changing=flip.disabled=false}
   };
   return {stream:output,close:cleanup,snapshot:()=>new Promise(resolve=>{draw(ctx,view);canvas.toBlob(resolve,'image/jpeg',.9)})}

@@ -126,6 +126,7 @@ body[data-theme=dawn]{--bg:#f4e3df;--panel:#fffbf9;--surface:#f9e9e9;--text:#522
 body[data-theme=paper]{--bg:#e7e7e7;--panel:#fdfdfc;--surface:#efefee;--text:#272726;--line:#dfdfdd;--muted:#656562;--bubble:#fff;--chat-canvas:#e8e8e6;--nex-glass:#fdfdfcee}
 [data-theme=coal]{--swatch:#111}[data-theme=wine]{--swatch:#91305a}[data-theme=deepsea]{--swatch:#007999}
 [data-theme=mint]{--swatch:#7bdfb8}[data-theme=dawn]{--swatch:#ff9d90}[data-theme=paper]{--swatch:#e6e5df}
+.theme-select [data-theme=system]{--swatch:linear-gradient(90deg,#fafafa 50%,#27273a 50%)}
 body .theme-preview .preview-bubble.mine{background:color-mix(in srgb,var(--bubble) 94%,var(--text));color:var(--text)}
 .appearance-card .accent-options,#nex-profile .profile-colors{grid-template-columns:repeat(5,minmax(0,1fr));gap:13px 5px}
 .appearance-card .custom-accent,.appearance-card .photo-wall{border-radius:16px;display:flex;align-items:center;justify-content:flex-start;gap:14px;padding:12px 16px;width:100%;margin:16px 0;background:var(--surface);color:var(--text);font-size:15px;font-weight:550;cursor:pointer}

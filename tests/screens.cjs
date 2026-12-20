@@ -68,7 +68,7 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  assert(await page.locator('#peer-avatar.present').count());
  await page.waitForSelector('.reactions button');
  await page.waitForFunction(()=>document.querySelector('.wave-info small')?.textContent==='0:07');
- await shot('chat');
+
  await page.locator('.wave-toggle').click();
  await page.waitForSelector('.wave-toggle[aria-label="Пауза"]');
  await page.locator('.speed').click();
@@ -76,7 +76,7 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  await page.locator('.wave-toggle').click();
  await page.locator('[data-message=m3] .private-bubble').click({button:'right'});
  await page.waitForSelector('#msg-menu [data-cmd=forward]');
- await shot('reactions');
+
  await page.locator('[data-cmd=reply]').click();
  assert(await page.locator('#reply-bar').isVisible());
  await page.locator('#reply-bar').click();
@@ -98,11 +98,19 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  await page.locator('#forward-send').click();
  assert.equal(await page.evaluate(()=>window.sent[0].body),decoded);
  await page.evaluate(()=>window.showCard());
+ await page.waitForSelector('.contact-card .person-avatar');
+ assert((await page.locator('.contact-card').innerText()).includes('Алиса'));
+ await shot('chat');
  await page.locator('.contact-card').click();
  await page.waitForSelector('.feed-post');
  console.log('Profile QR, internal send and opening card passed');
  await page.locator('#account-dialog [aria-label="Закрыть"]').click();
+ await page.locator('#attach-btn').click();
+ await page.waitForSelector('dialog.media-picker[open]');
+ await shot('sheet');
+ await page.locator('.picker-close').click();
  await page.locator('#mic-btn').click();
+ assert(await page.locator('#float-hint').isVisible());
  assert((await page.locator('#mic-btn').getAttribute('aria-label')).includes('кружка'));
  await page.locator('#mic-btn').click();
  const cdp=await page.context().newCDPSession(page);
@@ -117,6 +125,13 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
   await touch('touchMove',x,y-85);
   await touch('touchEnd');
   await page.waitForSelector('#voice-send');
+  if(video){
+   const rec=await page.locator('#camera-preview').boundingBox();
+   assert(rec.height>=805&&rec.width>=410);
+   await page.locator('#flip-camera').click();
+   await page.waitForSelector('#flip-camera:enabled');
+   console.log('Fullscreen camera and flip passed')
+  }
   await page.locator('#voice-cancel').click();
   await page.locator('#voice-bar').waitFor({state:'hidden'});
   console.log('Record / lock / cancel passed',video)
@@ -139,6 +154,25 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  const before=await grad();
  await page.locator('[name=profile_color][value=teal]').check();
  assert.notEqual(before,await grad());
+ await page.locator('[name=hex_color]').fill('#ff7345');
+ assert((await grad()).includes('255, 115, 69'));
+ assert.equal(await page.locator('.profile-colors input:checked').count(),0);
+ await page.locator('#account-dialog').evaluate(el=>el.scrollTop=0);
+ await shot('editor');
+ await page.locator('#account-dialog [aria-label="Закрыть"]').click();
+ await page.locator('#account-btn').click();
+ await page.locator('[data-social=story]').click();
+ await page.locator('.pick-cover').click();
+ await page.locator('[data-pick=video]').click();
+ await page.locator('.shutter:enabled').click();
+ await page.waitForTimeout(1000);
+ await page.locator('.shutter.rolling').click();
+ await page.waitForSelector('.media-preview video');
+ await page.locator('.picker-buttons .form-primary').click();
+ await page.waitForSelector('#story-video');
+ await page.locator('#nex-feed [type=submit]').click();
+ await page.waitForFunction(()=>window.sent.some(m=>m.clip&&m.story));
+ console.log('Video story record, preview and save passed');
  await page.locator('#account-dialog [aria-label="Закрыть"]').click();
  await page.evaluate(()=>window.testRecovery());
  assert((await page.locator('.security-status').textContent()).includes('Осталось кодов: 2'));

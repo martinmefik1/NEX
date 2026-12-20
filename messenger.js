@@ -547,7 +547,6 @@ function modeIcon(){
  try{if(localStorage.getItem('nex.storage.choice.1')==='prefs')localStorage.setItem('nex.mode',roundMode?'round':'voice')}catch{}
  mic.innerHTML=glyph(roundMode?'camera':'mic');mic.ariaLabel=roundMode?'Удерживайте для записи кружка':'Удерживайте для записи голосового'
 }
-modeIcon();
 function cancelVoice(send=false){
  if(gesture){clearTimeout(gesture.timer);gesture=null}
  const r=recording;if(!r)return;
@@ -1434,4 +1433,5 @@ document.addEventListener('change',async e=>{
  if(e.target.name==='remove_photo'&&$('#post-preview'))$('#post-preview').hidden=e.target.checked||!$('#post-preview').src;
  if(e.target.id==='avatar-file'&&e.target.files?.[0]){e.target.form.elements.remove_avatar.checked=false;try{const value=await encodeAvatar(e.target.files[0]);const a=$('.profile-editor .person-avatar');if(a)a.innerHTML='<img alt="" src="'+esc(value)+'">'}catch{error('Не удалось прочитать изображение. Выберите JPG или PNG.')}}
 });
+modeIcon();
 boot();

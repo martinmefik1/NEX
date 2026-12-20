@@ -1,5 +1,6 @@
-import {badge} from './identity.js?v=71';
-import {notificationPrefs,saveNotificationPrefs,notice,incoming,playTone,activeSubscription,pushSupported,enablePush,disablePush,syncPushPrefs,randomHex,qrImage} from './extras.js?v=71';
+import {badge} from './identity.js?v=80';
+import {posts,replacePosts} from './news.js?v=80';
+import {notificationPrefs,saveNotificationPrefs,notice,incoming,playTone,activeSubscription,pushSupported,enablePush,disablePush,syncPushPrefs,randomHex,qrImage} from './extras.js?v=80';
 
 const $=s=>document.querySelector(s), root=$('#app'), gate=$('#gate'), dialog=$('#account-dialog');
 const URL_BASE='https://gngipfezkloewlwmpqer.supabase.co', KEY='sb_publishable_1PG7y_l63ZoGZD56wIkd7g_63V-E0uJ';
@@ -43,8 +44,8 @@ function setAccess(allowed){
  root.hidden=!allowed;root.inert=!allowed;
  gate.hidden=allowed;
  if(!allowed){
-   for(const k of ['profileName','profileId','profileAvatar','profileColor'])delete root.dataset[k];
-   $('#nex-notice').hidden=true;
+   for(const k of ['profileName','profileId','profileAvatar','profileColor','profileOfficial','officialPublisher'])delete root.dataset[k];
+   $('#nex-notice').hidden=true;replacePosts([]);officialSnapshot='';officialReady=false;officialRevision++;window.dispatchEvent(new CustomEvent('nex:channel-update',{detail:{state:'loading'}}));
    if(dialog.open)dialog.close();
    $('#account-content').textContent='';
    if($('#dialog').open)$('#dialog').close();
@@ -233,6 +234,32 @@ async function notifications(){
  try{const s=await activeSubscription();if($('#push-status'))$('#push-status').textContent=s?'Уведомления устройства включены':pushSupported()?'Уведомления устройства выключены':'Для push установите NEX на главный экран iPhone.'}catch{if($('#push-status'))$('#push-status').textContent='Не удалось проверить подписку.'}
  try{await callPush('key');if($('#push-status'))$('#push-status').textContent+=' · сервер готов'}catch{if($('#push-status'))$('#push-status').textContent+=' · сервер push недоступен'}
 }
+let officialReady=false,officialSnapshot='',officialRevision=0;
+function canPublish(){return unlocked&&profile?.is_official===true&&profile?.can_publish_official===true}
+function officialChanged(state='ready',scroll=false){
+ window.dispatchEvent(new CustomEvent('nex:channel-update',{detail:{state,scroll}}));if(unlocked)renderChats()
+}
+async function refreshOfficialPosts(scroll=false){
+ if(!unlocked)return;
+ const revision=++officialRevision,g=generation;
+ try{
+  const {data,error:e}=await sb.from('nex_official_posts').select('id,title,body,art,created_at').order('created_at',{ascending:false}).order('id',{ascending:false}).limit(1000);
+  if(g!==generation||!unlocked||revision!==officialRevision)return;
+  if(e)throw e;
+  const rows=(data||[]).slice().reverse(),next=JSON.stringify(rows);
+  if(next!==officialSnapshot||!officialReady||scroll){replacePosts(rows);officialSnapshot=next;officialReady=true;officialChanged('ready',scroll)}
+ }catch(e){if(g===generation&&revision===officialRevision&&!officialReady)officialChanged('error')}
+}
+function officialEditor(id=null){
+ if(!canPublish())return;
+ const post=id?posts.find(p=>p.id===String(id)):null;
+ if(id&&!post)return;
+ modal(post?'Редактировать публикацию':'Новая публикация','<div class="official-publish-as"><img src="./icons/icon.svg?v=80" alt=""><span><strong>NEX '+badge('Официальный канал NEX')+'</strong><small>Публикация от имени канала</small></span></div><form id="nex-official-post">'+(post?'<input type="hidden" name="id" value="'+esc(post.id)+'">':'')+'<label class="form-field">Заголовок <small>необязательно</small><input type="text" name="title" maxlength="120" placeholder="Например, обновление NEX" value="'+esc(post?.title||'')+'"></label><label class="form-field">Текст публикации<textarea name="body" rows="8" maxlength="8000" required placeholder="Расскажите о новостях…">'+esc(post?.body||'')+'</textarea></label><p class="auth-note">Запись увидят все зарегистрированные пользователи мессенджера.</p>'+submit(post?'Сохранить изменения':'Опубликовать')+'</form>'+alt('close','Отмена'));
+}
+function officialDelete(id){
+ if(!canPublish()||!posts.some(p=>p.id===String(id)))return;
+ modal('Удалить публикацию?','<p class="auth-note">Публикация исчезнет из официального канала у всех пользователей. Это действие нельзя отменить.</p><form id="nex-official-delete"><input type="hidden" name="id" value="'+esc(id)+'">'+submit('Удалить публикацию')+'</form>'+alt('close','Отмена'));
+}
 async function refreshRooms(){
  if(!unlocked||roomRefreshing)return;roomRefreshing=true;const g=generation;
  try{
@@ -352,14 +379,14 @@ async function syncSession(session){
     mfaPrompt(totp);return;
   }
   if(recovering){passwordForm();return;}
-  const r=await sb.from('nex_profiles').select(columns).eq('id',user.id).maybeSingle();
+  const r=await sb.from('nex_profiles').select(columns+',can_publish_official').eq('id',user.id).maybeSingle();
   if(g!==generation)return;
   if(r.error)throw r.error;
   profile=r.data;
   if(!profile){profileForm();return}
   $('#gate-content').textContent='';setAccess(true);
   if(!matchMedia('(max-width:700px)').matches)root.classList.add('in-chat');
-  $('#account-btn').innerHTML=esc('@'+profile.username)+verified(profile);root.dataset.profileName=profile.display_name;root.dataset.profileId='@'+profile.username;root.dataset.profileAvatar=safeAvatar(profile);root.dataset.profileColor=avatarColor(profile);
+  $('#account-btn').innerHTML=esc('@'+profile.username)+verified(profile);root.dataset.profileName=profile.display_name;root.dataset.profileId='@'+profile.username;root.dataset.profileAvatar=safeAvatar(profile);root.dataset.profileColor=avatarColor(profile);root.dataset.profileOfficial=String(profile.is_official===true);root.dataset.officialPublisher=String(canPublish());
   label('Подключено к NEX');renderChats();
   const id=user.id;
   channel=sb.channel('nex-'+id+'-'+g)
@@ -367,8 +394,9 @@ async function syncSession(session){
     .on('postgres_changes',{event:'INSERT',schema:'public',table:'nex_messages',filter:'sender_id=eq.'+id},()=>{if(g===generation)refresh()})
     .on('postgres_changes',{event:'INSERT',schema:'public',table:'nex_room_messages'},p=>{if(g===generation){refreshRooms();onIncoming(p.new,'room')}})
     .on('postgres_changes',{event:'INSERT',schema:'public',table:'nex_room_members',filter:'user_id=eq.'+id},()=>{if(g===generation)refreshRooms()})
+    .on('postgres_changes',{event:'*',schema:'public',table:'nex_official_posts'},()=>{if(g===generation)refreshOfficialPosts()})
     .subscribe();
-  refresh();refreshRooms();
+  refresh();refreshRooms();refreshOfficialPosts();
   if(!recoveryChecked)recoveryPanel(true);else showPairOrTarget();
  }catch(e){
    if(g!==generation)return;
@@ -387,8 +415,8 @@ async function boot(){
      try{const a=await sb.auth.mfa.getAuthenticatorAssuranceLevel();if(a.error||a.data.nextLevel==='aal2'&&a.data.currentLevel!=='aal2')await syncSession(await currentSession())}catch{}
    },0);
   });
-  setInterval(()=>{if(document.visibilityState==='visible'&&unlocked){refresh();refreshRooms()}},5000);
-  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&unlocked){refresh();refreshRooms()}});
+  setInterval(()=>{if(document.visibilityState==='visible'&&unlocked){refresh();refreshRooms();refreshOfficialPosts()}},5000);
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&unlocked){refresh();refreshRooms();refreshOfficialPosts()}});
  }catch(e){modal('NEX недоступен','<p class="gate-copy">Не удалось подключиться к сервису. Проверьте интернет и повторите.</p><button class="form-primary" data-nex="retry">Повторить</button>')}
 }
 
@@ -406,6 +434,10 @@ document.addEventListener('click',async e=>{
    case'retry':location.reload();break;
    case'retry-session':await syncSession(await currentSession());break;
    case'account':account();break;
+   case'official-compose':officialEditor();break;
+   case'official-edit':officialEditor(b.dataset.id);break;
+   case'official-delete':officialDelete(b.dataset.id);break;
+   case'official-refresh':await refreshOfficialPosts();break;
    case'peer-info':if(activeRoom)await roomInfo();else if(peer)modal('Профиль',profileView(peer));break;
    case'find':find();break;
    case'close':
@@ -485,6 +517,16 @@ document.addEventListener('submit',async e=>{
    else if(r.data.user){
      modal('Регистрация','<p class="auth-note">Сервер требует подтверждение почты или аккаунт уже существует. Проверьте входящие письма, в том числе спам, либо попробуйте войти. Чаты откроются только после успешного входа.</p>'+alt('login','Ко входу'));
    }else throw Error('signup result');
+  }else if(form.id==='nex-official-post'){
+   if(!canPublish())throw {code:'42501'};
+   const title=String(d.get('title')||'').trim(),body=String(d.get('body')||'').trim(),id=d.get('id');if(!body||title.length>120||body.length>8000){error('Введите текст публикации (до 8000 символов).');return}
+   const r=id?await sb.from('nex_official_posts').update({title,body}).eq('id',id).select('id').single():await sb.from('nex_official_posts').insert({title,body}).select('id').single();
+   if(r.error)throw r.error;
+   dialog.close();await refreshOfficialPosts(!id);notice('NEX',id?'Публикация обновлена':'Публикация отправлена в официальный канал',null,{quiet:true});
+  }else if(form.id==='nex-official-delete'){
+   if(!canPublish())throw {code:'42501'};
+   const r=await sb.from('nex_official_posts').delete().eq('id',d.get('id')).select('id').single();if(r.error)throw r.error;
+   dialog.close();await refreshOfficialPosts();notice('NEX','Публикация удалена',null,{quiet:true});
   }else if(form.id==='nex-login'){
    const r=await sb.auth.signInWithPassword({email:String(d.get('email')).trim(),password:d.get('password')});
    if(r.error)throw r.error;await syncSession(r.data.session);

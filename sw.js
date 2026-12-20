@@ -1,5 +1,5 @@
-const CACHE='nex-shell-v92';
-const FILES=['./','./index.html','./styles.css?v=92','./app.js?v=92','./stickers.js?v=92','./store.js?v=92','./news.js?v=92','./identity.js?v=92','./extras.js?v=92','./messenger.js?v=92','./manifest.webmanifest?v=92','./icons/icon.svg?v=92','./icons/icon-192.png?v=92','./icons/icon-512.png'];
+const CACHE='nex-shell-v100';
+const FILES=['./social.css?v=100','./legal.js?v=100','./','./index.html','./styles.css?v=100','./app.js?v=100','./stickers.js?v=100','./store.js?v=100','./news.js?v=100','./identity.js?v=100','./extras.js?v=100','./messenger.js?v=100','./manifest.webmanifest?v=100','./icons/icon.svg?v=100','./icons/icon-192.png?v=100','./icons/icon-512.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('nex-shell-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{

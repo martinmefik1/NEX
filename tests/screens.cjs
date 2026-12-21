@@ -285,7 +285,8 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  await page.waitForSelector('.send-options');
  await touch('touchEnd');
  await page.waitForTimeout(180);
- assert.equal(await page.evaluate(()=>window.sent.some(m=>m.hidden_body==='Встречаемся в парке')),false);
+ assert.equal(await page.evaluate(()=>window.sent.some(m=>[m.body,m.hidden_body].includes('Встречаемся в парке'))),false);
+ assert(await page.locator('.send-options').isVisible());
  await shot('send');
  await page.locator('[data-send-mode=eye]').click();
  await page.waitForFunction(()=>window.sent.some(m=>m.hidden_body==='Встречаемся в парке'&&m.body==='Скрытое сообщение'));

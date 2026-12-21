@@ -41,6 +41,13 @@ export function attachMenu(btn,fire,canHide=true){
   block=true;
   const actions=[...(canHide?[['eye','Скрыть и отправить']]:[]),['clock','Отправить позже'],['send','Отправить сейчас']];
   const d=popup('Отправка','<div class="send-options">'+actions.map(([key,label])=>'<button type="button" data-send-mode="'+key+'">'+line(key)+label+'</button>').join('')+'</div>');
+  // A held finger may end over an option that was not there on pointerdown.
+  // Never apply that synthetic click to a delivery action.
+  let engaged=false;
+  d.addEventListener('pointerdown',()=>{engaged=true},{capture:true,once:true});
+  d.addEventListener('click',e=>{
+   if(!engaged&&e.detail){e.preventDefault();e.stopImmediatePropagation()}
+  },true);
   const act=opt=>{d.close();if(btn.isConnected)fire(opt)};
   d.querySelector('.send-options').onclick=e=>{
    const mode=e.target.closest('button')?.dataset.sendMode;if(!mode)return;
@@ -55,6 +62,7 @@ export function attachMenu(btn,fire,canHide=true){
    }
   }
  }
+ btn.addEventListener('touchend',e=>{if(block&&e.cancelable)e.preventDefault()},{passive:false});
  btn.addEventListener('contextmenu',e=>{e.preventDefault();menu()});
  btn.addEventListener('pointerdown',e=>{if(e.button!==0)return;block=false;x=e.clientX;y=e.clientY;clearTimeout(timer);timer=setTimeout(menu,450)});
  btn.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-x,e.clientY-y)>12)clearTimeout(timer)});

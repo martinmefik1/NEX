@@ -1,9 +1,10 @@
-import {locale,t as ui} from './languages.js?v=110';
-import {sym,selectMedia,closePicker,hint,lens,deviceInfo,recorderOptions} from './capture.js?v=110';
-import {packs,poses,stickerLabel,stickerArt,renderSticker,isSticker} from './stickers.js?v=110';
-import {badge} from './identity.js?v=110';
-import {posts,replacePosts} from './news.js?v=110';
-import {notificationPrefs,saveNotificationPrefs,notice,incoming,playTone,activeSubscription,pushSupported,enablePush,disablePush,syncPushPrefs,randomHex,qrImage} from './extras.js?v=110';
+import {attachMenu,highlighted,keepLatest,line,lightbox,mobileViewport,popup} from './pulse.js?v=120';
+import {locale,t as ui} from './languages.js?v=120';
+import {sym,selectMedia,closePicker,hint,lens,deviceInfo,recorderOptions} from './capture.js?v=120';
+import {packs,poses,stickerLabel,stickerArt,renderSticker,isSticker} from './stickers.js?v=120';
+import {badge} from './identity.js?v=120';
+import {posts,replacePosts} from './news.js?v=120';
+import {notificationPrefs,saveNotificationPrefs,notice,incoming,playTone,activeSubscription,pushSupported,enablePush,disablePush,syncPushPrefs,randomHex,qrImage} from './extras.js?v=120';
 
 const $=s=>document.querySelector(s), root=$('#app'), gate=$('#gate'), dialog=$('#account-dialog');
 const URL_BASE='https://gngipfezkloewlwmpqer.supabase.co', KEY='sb_publishable_1PG7y_l63ZoGZD56wIkd7g_63V-E0uJ';
@@ -57,7 +58,7 @@ function setAccess(allowed){
  unlocked=allowed;
  root.hidden=!allowed;root.inert=!allowed;
  gate.hidden=allowed;
- if(!allowed){
+ if(!allowed){$('#stories-bar').replaceChildren();$('#stories-bar').onclick=null;$('#account-btn').textContent='Профиль';storySeq++;
    closePicker();clearStory();
    for(const k of ['profileName','profileId','profileAvatar','profileColor','profileOfficial','officialPublisher'])delete root.dataset[k];
    $('#nex-notice').hidden=true;photoCache.clear();replacePosts([]);officialSnapshot='';officialReady=false;officialRevision++;window.dispatchEvent(new CustomEvent('nex:channel-update',{detail:{state:'loading'}}));
@@ -132,6 +133,7 @@ function profileForm(edit=false){
   '<form id="nex-profile"><div class="profile-editor" '+colorAttr(profile)+'>'+avatar(profile,'profile-avatar')+
   '<button class="photo-pick" type="button" data-photo-for="avatar">'+sym('camera')+' Выбрать фото</button>'+
   '<label class="profile-remove"><input type="checkbox" name="remove_avatar"> Удалить фото</label></div>'+
+  '<div class="wall-actions"><button class="photo-pick" type="button" data-photo-for="cover">'+sym('image')+' Обои профиля</button><button type="button" data-clear-cover>Убрать</button></div>'+
   '<div class="color-section"><strong>Цвет профиля</strong><div class="profile-colors">'+Object.entries(shades).map(([v,label])=>'<label class="color-pick" data-profile-color="'+v+'"><input aria-label="'+label+'" type="radio" name="profile_color" value="'+v+'" '+(v===color?'checked':'')+'><span></span></label>').join('')+
   '</div><div class="own-color"><label><input type="color" name="custom_color" value="'+custom+'">Свой цвет</label><input type="text" name="hex_color" aria-label="HEX" maxlength="7" spellcheck="false" value="'+custom+'"></div></div>'+
   field('Имя','display_name','text','maxlength="60" autocomplete="nickname" value="'+esc(profile?.display_name)+'"')+idField(profile?.username||'')+
@@ -139,6 +141,7 @@ function profileForm(edit=false){
   '<label class="form-field">О себе<textarea name="bio" maxlength="180" rows="3" placeholder="Расскажите о себе">'+esc(profile?.bio)+'</textarea></label>'+
   input('city','Город',60)+input('occupation','Чем занимаюсь',80)+input('website','Сайт',240,'url')+phone+submit('Сохранить профиль')+'</form>'+(!edit?alt('logout','Выйти из аккаунта'):''));
  const form=$('#nex-profile');
+ if(edit)loadCover(profile,form.querySelector('.profile-editor'));
  form.elements.hex_color.onblur=e=>{
   if(!hex(e.target.value.toLowerCase())){e.target.value=form.elements.custom_color.value;hint('Укажите шесть цифр или букв от A до F после #')}
  };
@@ -204,14 +207,15 @@ function account(){if(unlocked)showProfile(profile)}
 function showProfile(p){
  if(!unlocked||!p)return;
  shownProfile=p;feedRows=[];const own=p.id===user.id,run=++profileRun;
- const actions='<div class="profile-actions">'+(own?lineButton('edit','Изменить','edit'):lineButton('write','Написать','chat'))+lineButton('link','Ссылка','copy')+lineButton('share','Поделиться','forward')+lineButton('qr','QR-код','qr')+'</div>';
+ const actions='<div class="profile-actions">'+(own?lineButton('edit','Изменить','edit'):lineButton('write','Написать','chat'))+lineButton('link','Ссылка','copy')+lineButton('share','Поделиться','forward')+(own?lineButton('qr','QR-код','qr'):'')+'</div>';
  modal(own?'Мой профиль':'Профиль',profileView(p)+actions+profileDetails(p)+
+ (!own&&peer?.id===p.id?'<h3 class="shared-title">Ваша переписка</h3>'+sharedPanel():'')+
  (own?'<div class="publish-actions"><button data-social="post">＋ Пост</button><button data-social="story">＋ История</button></div>':'')+
  '<div id="feed" aria-live="polite"><div class="shine"></div></div>'+
  (own?'<div class="own-email">Почта видна только вам<strong style="display:block">'+esc(user.email)+'</strong></div><button class="setting-row" data-nex="copy-id">Скопировать @ID</button>':'')+
  '<p class="form-error" id="account-error" role="status"></p>');
  readNumber(p.id,$('.card-phone'));
- const hero=$('.profile-hero');
+ const hero=$('.profile-hero');loadCover(p,hero);if(!own&&peer?.id===p.id)wireShared(thread());
  if(hero&&onlinePeople.has(p.id))hero.classList.add('present');
  fetchFeed(p,run)
 }
@@ -283,6 +287,7 @@ function composeFeed(story){
  })
 }
 async function profileQR(p){
+ if(!unlocked||p?.id!==user.id)return;
  modal('QR-код профиля','<div class="qr-profile"><div class="shine"></div></div><button class="form-alt" data-social="return">В профиль</button>');
  const slot=$('.qr-profile');
  try{
@@ -377,7 +382,7 @@ function searchPeople(){
    const responses=await Promise.all([lookup('username',pattern+'%'),lookup('display_name','%'+pattern+'%')]);
    if(seq!==searchSeq||g!==generation||!unlocked)return;
    for(const r of responses){if(r.error)throw r.error;for(const p of r.data)directory.set(p.id,p)}
-   out.innerHTML=directory.size?'<h3>Люди</h3>'+[...directory.values()].slice(0,12).map(p=>'<button type="button" class="search-result" data-nex="directory" data-id="'+esc(p.id)+'">'+avatar(p)+'<span><strong>'+esc(p.display_name)+verified(p)+'</strong><small>@'+esc(p.username)+'</small></span></button>').join(''):'';
+   out.innerHTML=directory.size?'<h3>Люди</h3>'+[...directory.values()].slice(0,12).map(p=>'<button type="button" class="search-result" data-nex="directory" data-id="'+esc(p.id)+'">'+avatar(p)+'<span><strong>'+highlighted(p.display_name,q)+verified(p)+'</strong><small>@'+highlighted(p.username,q)+'</small></span></button>').join(''):'';
    renderChats();
   }catch{if(g===generation&&seq===searchSeq)out.textContent='Не удалось найти людей. Попробуйте ещё раз.'}
  },180)
@@ -417,23 +422,24 @@ function passwordForm(){
  modal('Изменить пароль','<form id="nex-new-password">'+field('Новый пароль','password','password','minlength="8" autocomplete="new-password"')+field('Повторите пароль','confirm','password','minlength="8" autocomplete="new-password"')+submit('Сохранить пароль')+'</form>'+(!unlocked?alt('logout','Выйти'):''));
 }
 let previousDM='',previousRooms='';
-const preview=m=>!m?'':!m.media&&sharedUsername(m.body)?'Профиль @'+sharedUsername(m.body):!m.media&&isSticker(m.body)?'Стикер':m.media==='round'?'Видеокружок':m.media==='voice'?'Голосовое сообщение':m.media==='photo'?'Фотография':m.media==='file'?'Файл · '+m.body:m.body;
+const preview=m=>!m?'':m.hidden_body?'Скрытое сообщение':!m.media&&sharedUsername(m.body)?'Профиль @'+sharedUsername(m.body):!m.media&&isSticker(m.body)?'Стикер':m.media==='round'?'Видеокружок':m.media==='voice'?'Голосовое сообщение':m.media==='photo'?(m.body==='Фотография'||m.body==='Скрытое сообщение'?m.body:'Фото · '+m.body):m.media==='file'?'Файл · '+m.body:m.body;
 const thread=()=>peer?{k:'dm',t:peer.id}:activeRoom?{k:'room',t:activeRoom.id}:null;
 const current=c=>!!c&&c.k===thread()?.k&&c.t===thread()?.t;
 const watching=c=>current(c)&&document.visibilityState==='visible'&&root.classList.contains('dm-mode')&&!dialog.open&&!$('#dialog').open;
 function renderChats(){
  const q=$('#chat-search').value.trim().toLowerCase(),folder=document.querySelector('.folder.active')?.dataset.action||'all';
+ $('#stories-bar').hidden=!!q||folder!=='all';
  const rows=folder!=='all'?[]:chats.map(({person:p,last:m})=>({id:p.id,title:p.display_name,by:p.username,photo:'<span class="presence-wrap '+(onlinePeople.has(p.id)?'present':'')+'">'+avatar(p)+'</span>',badge:verified(p),m,time:m.created_at,action:'peer'}));
  for(const r of rooms){
   if(folder!=='all'&&folder!==r.kind+'s')continue;
   const m=roomLast.get(r.id);
-  rows.push({id:r.id,title:r.title,by:'',photo:'<span class="person-avatar '+(r.kind==='channel'?'channel-avatar':'group-avatar')+'">'+esc(initials(r.title))+'</span>',badge:'',m,time:m?.created_at||r.created_at,action:'room',fallback:roomLabel(r)});
+  rows.push({id:r.id,title:r.title,by:'',photo:roomAvatar(r),badge:'',m,time:m?.created_at||r.created_at,action:'room',fallback:memberCount(r)});
  }
  const visible=rows.filter(x=>!rowPrefs(x).cleared||x.time>rowPrefs(x).cleared).filter(x=>(x.title+' @'+x.by+' '+preview(x.m)).toLowerCase().includes(q)).sort((a,b)=>Number(!!rowPrefs(b).pinned)-Number(!!rowPrefs(a).pinned)||b.time.localeCompare(a.time));
  const html=visible.map(x=>{
   const selected=thread()?.t===x.id, prefs=rowPrefs(x),n=Number(x.m?.unread||0);
   const summary=x.m?(x.m.sender_id===user?.id?'Вы: ':'')+preview(x.m):x.fallback;
-  return '<button class="chat-row real-chat '+(selected?'selected':'')+'" data-nex="'+x.action+'" data-id="'+esc(x.id)+'">'+x.photo+'<span class="chat-copy"><span class="chat-top"><span class="channel-name">'+esc(x.title)+x.badge+(prefs.muted?glyph('mute'):'')+'</span><time>'+esc(clock(x.time))+'</time></span><span class="chat-bottom"><span>'+esc(summary)+'</span>'+(n?'<b class="unread" aria-label="Непрочитанных: '+n+'">'+n+'</b>':prefs.flagged?'<b class="unread dot"></b>':prefs.pinned?glyph('pin'):'')+'</span></span></button>'
+  return '<button class="chat-row real-chat '+(selected?'selected':'')+'" data-nex="'+x.action+'" data-id="'+esc(x.id)+'">'+x.photo+'<span class="chat-copy"><span class="chat-top"><span class="channel-name">'+highlighted(x.title,q)+x.badge+(prefs.muted?glyph('mute'):'')+'</span><time>'+esc(clock(x.time))+'</time></span><span class="chat-bottom"><span>'+highlighted(summary,q)+'</span>'+(n?'<b class="unread" aria-label="Непрочитанных: '+n+'">'+n+'</b>':prefs.flagged?'<b class="unread dot"></b>':prefs.pinned?glyph('pin'):'')+'</span></span></button>'
  }).join('');
  if(html!==previousDM){$('#real-chats').innerHTML=html;previousDM=html}
  const official=!$('#channel-row').hidden;
@@ -450,6 +456,20 @@ const contactsChanged=chats.map(x=>x.person.id).join()!==ids.join();
 chats=ids.filter(id=>byId.has(id)).map(id=>({person:byId.get(id),last:map.get(id)}));if(contactsChanged)getOnline();renderChats();if(peer&&root.classList.contains('dm-mode'))await messages();label('Подключено к NEX')}catch(e){if(g===generation)label('Нет связи с сервером')}finally{refreshing=false;if(dmPending){dmPending=false;refresh()}}}
 
 let threadRevision=0,dmPending=false,roomsPending=false;
+const tail=keepLatest($('#private-scroll'),$('#private-messages'));
+mobileViewport(tail);
+const revealed=new Set();
+function content(m){
+ const text=m.hidden_body||m.body;
+ const caption=m.media==='photo'&&text!=='Фотография'?'<div class="photo-caption">'+esc(text)+'</div>':'';
+ const html=m.media?mediaView(m)+caption:textMessage(text);
+ if(!m.hidden_body)return html;
+ return '<div class="secret '+(revealed.has(m.id)?'opened':'')+'"><div class="secret-content" '+(revealed.has(m.id)?'':'inert')+'>'+html+'</div><button class="lift-blur" aria-label="Показать сообщение" data-reveal="'+m.id+'">'+line('eye')+'</button></div>'
+}
+document.addEventListener('click',e=>{
+ const button=e.target.closest('[data-reveal]');if(!button||menuId)return;
+ const box=button.closest('.secret');revealed.add(button.dataset.reveal);box.classList.add('opened');box.firstElementChild.inert=false
+});
 function mergeThread(html){
  if(html===lastRender)return;
  const box=$('#private-scroll'),list=$('#private-messages'),bottom=box.scrollHeight-box.scrollTop-box.clientHeight<100;
@@ -468,7 +488,7 @@ function mergeThread(html){
   current=keep.nextElementSibling;
  }
  while(current){const next=current.nextElementSibling;current.remove();current=next}
- if(bottom||!lastRender)box.scrollTop=box.scrollHeight;
+ if(bottom||!lastRender)tail.end();
  lastRender=html;
 }
 function forgetMessage(id,room){
@@ -485,7 +505,7 @@ function statusLine(){
  line.classList.toggle('live',!!activity||!!peer&&!!visit?.online);
  $('#peer-avatar').classList.toggle('present',!!peer&&!!visit?.online);
  if(activity){line.textContent=ui(activity)+'…';return}
- if(activeRoom){line.textContent=roomLabel(activeRoom);return}
+ if(activeRoom){line.textContent=memberCount(activeRoom);return}
  if(visit?.online){line.textContent=ui('в сети');return}
  if(!visit?.visited){line.textContent=peer.status_text||'@'+peer.username;return}
  const date=new Date(visit.visited),n=Math.max(0,Math.floor((Date.now()-date)/60000));
@@ -525,7 +545,11 @@ async function showAction(x){
 }
 $('#message-body').addEventListener('input',e=>signal(e.target.value?'type':null));
 document.addEventListener('visibilitychange',()=>{pulse();if(document.hidden)signal(null);else{checkVisit();markVisible()}});
+let historyLimit=100;
 function leaveThread(){
+ historyLimit=100;queueSeq++;
+ document.querySelectorAll('.pulse-dialog').forEach(d=>d.close());
+ revealed.clear();if($('#outbox-list'))$('#outbox-list').closest('dialog').close();$('#pending-send').hidden=true;$('#pending-send').onclick=null;$('#pending-send').replaceChildren();
  if(picking){closePicker();picking=null}
  pin=null;reactions=[];setReply(null);mediaObserver?.disconnect();
  signal(null);clearTimeout(activityTimer);activity=visit=null;cancelVoice();dropFiles();hideMenu();
@@ -556,7 +580,7 @@ async function loadThread(){
  const rows=()=>{const q=narrow(sb.from(msgTable(c)).select('*'),c),cleared=getPrefs(c).cleared;return cleared?q.gt('created_at',cleared):q};
  const progress=sb.from('nex_reads').select('seen').eq('kind',c.k).eq('target',peer?user.id:c.t);
  const [res,reads,pins]=await Promise.all([
-  rows().order('created_at',{ascending:false}).order('id',{ascending:false}).limit(100),
+  rows().order('created_at',{ascending:false}).order('id',{ascending:false}).limit(historyLimit),
   (peer?progress.eq('reader',c.t):progress.neq('reader',user.id)).order('seen',{ascending:false}).limit(1),
   rows().not('pinned_at','is',null).order('pinned_at',{ascending:false}).limit(1)
  ]);
@@ -572,7 +596,7 @@ async function loadThread(){
  const html=[...threadRows.values()].map(m=>{
   const own=m.sender_id===user.id,p=people.get(m.sender_id),read=seen&&seen>=m.created_at;
   const mark=own?'<svg class="receipt" aria-label="'+(read?'Прочитано':'Отправлено')+'" viewBox="0 0 24 16" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 8 4 4 10-10'+(read?'M10 10l2 2L22 2':'')+'"/></svg>':'';
-  return '<div data-message="'+esc(m.id)+'" class="private-msg '+(own?'out':'')+'"><div tabindex="0" class="private-bubble '+(!m.media&&isSticker(m.body)?'sticker-bubble':'')+'">'+(!own&&activeRoom?.kind==='group'?'<button type="button" class="bubble-sender" data-view-user="'+esc(m.sender_id)+'">'+esc(p?.display_name||'Участник')+verified(p)+'</button>':'')+quote(m)+(m.media?mediaView(m):textMessage(m.body))+'<div class="reactions"></div><time>'+(m.pinned_at?'📌 ':'')+(m.edited_at?'изменено · ':'')+esc(clock(m.created_at))+mark+'</time></div></div>'
+  return '<div data-message="'+esc(m.id)+'" class="private-msg '+(own?'out':'')+'"><div tabindex="0" class="private-bubble '+(!m.media&&isSticker(m.body)?'sticker-bubble':'')+'">'+(!own&&activeRoom?.kind==='group'?'<button type="button" class="bubble-sender" data-view-user="'+esc(m.sender_id)+'">'+esc(p?.display_name||'Участник')+verified(p)+'</button>':'')+quote(m)+content(m)+'<div class="reactions"></div><time>'+(m.pinned_at?'📌 ':'')+(m.edited_at?'изменено · ':'')+esc(clock(m.created_at))+mark+'</time></div></div>'
  }).join('')||'<div class="empty-search">'+(activeRoom?.kind==='channel'?'Публикаций пока нет':'Начните разговор')+'</div>';
  mergeThread(html);mountFiles();paintMarks();fetchMarks();hydrateContacts();markVisible();
 }
@@ -636,20 +660,20 @@ async function downloadFile(m){
   document.body.append(a);a.click();a.remove()
  }catch{$('#message-status').textContent='Не удалось скачать вложение.'}
 }
-async function upload(file,media,c){
+async function upload(file,media,c,opt={}){
  if(!file||!current(c)||uploading||!unlocked)return;
  const status=$('#message-status'),g=generation;
  if(!file.size||file.size>52428800){status.textContent='Выберите непустой файл до 50 МБ.';return}
- const msg={id:crypto.randomUUID(),media,reply_id:replyTo?.id||null,body:media==='round'?'Видеокружок':media==='voice'?'Голосовое сообщение':media==='photo'?'Фотография':file.name.trim().slice(0,240)||'Файл',[c.k==='room'?'room_id':'recipient_id']:c.t};
+ const msg={id:crypto.randomUUID(),media,reply_id:replyTo?.id||null,body:opt.caption|| (media==='round'?'Видеокружок':media==='voice'?'Голосовое сообщение':media==='photo'?'Фотография':file.name.trim().slice(0,240)||'Файл'),[c.k==='room'?'room_id':'recipient_id']:c.t};
  const path=mediaKey({...msg,sender_id:user.id},c),bucket=storage();
  uploading=true;status.textContent='Отправляем…';signal(media==='voice'?'file':media);
  try{
   const r=await bucket.upload(path,file,{contentType:media==='file'?'application/octet-stream':file.type.split(';')[0],upsert:false});
   if(r.error)throw r.error;
   if(g!==generation)return;
-  const result=await sb.from(msgTable(c)).insert(msg);
+  const result=await transmit(c,msg,opt);
   if(result.error){if(result.error.code)await bucket.remove([path]);throw result.error}
-  if(current(c)){setReply(null);status.textContent='';await loadThread();$('#private-scroll').scrollTop=$('#private-scroll').scrollHeight}
+  if(current(c)){setReply(null);status.textContent='';if(!opt.due){await loadThread();if(current(c))tail.end()}}
   c.k==='room'?refreshRooms():refresh()
  }catch{if(current(c))status.textContent='Не удалось отправить вложение. Попробуйте ещё раз.'}
  finally{uploading=false;if(current(c))signal(null)}
@@ -658,10 +682,13 @@ let picking=null;
 $('#attach-btn').addEventListener('click',()=>{
  if(recording||uploading||!thread())return;
  closeStickers();picking=thread();
- selectMedia('chat',(file,how)=>{
+ selectMedia('chat',(file,how,opt)=>{
   const c=picking;picking=null;
   if(!c||!current(c))return;
-  upload(file,how==='image'&&/^image\/(jpeg|png|gif|webp|avif)$/i.test(file.type)?'photo':'file',c)
+  if(how==='image'&&!/^image\/(jpeg|png|gif|webp|avif)$/i.test(file.type)){
+   postImage(file).then(src=>fetch(src)).then(res=>res.blob()).then(blob=>upload(blob,'photo',c,opt)).catch(()=>hint('Не удалось открыть фото. Выберите JPG или PNG.'));return
+  }
+  upload(file,how==='image'?'photo':'file',c,opt)
  })
 });
 const cameraStage=$('#record-stage'),voiceBar=$('#voice-bar'),view=$('#camera-preview');
@@ -797,7 +824,7 @@ function showMenu(m,x,y){
  if(m.media)options.push(['save','Скачать']);
  if(!threadRows.has(m.id)&&!m.media)options.unshift(['view','Посмотреть']);
  if(own||peer||activeRoom?.owner_id===user.id)options.push(['pin',m.pinned_at?'Открепить':'Закрепить']);
- if(own)options.push(['delete','Удалить']);
+ if(own||canManage(activeRoom))options.push(['delete','Удалить']);
  putMenu('<div class="mark-strip">'+marks.map(mark=>'<button data-emoji="'+mark+'">'+mark+'</button>').join('')+'</div><div class="menu-name">'+new Date(m.created_at).toLocaleString(locale(),{dateStyle:'medium',timeStyle:'short'})+'</div>'+options.map(menuItem).join(''),x,y);
 }
 const listBox=$('#private-messages');
@@ -827,13 +854,13 @@ $('#msg-menu').addEventListener('click',async e=>{
    case 'forward':forward(m);break;
    case 'view':modal('Закреплённое сообщение','<div class="private-bubble">'+(textMessage(m.body))+'</div>');break;
    case 'save':return downloadFile(m);
-   case 'copy':await navigator.clipboard.writeText(m.body);notice('NEX','Скопировано',null,{quiet:true});break;
+   case 'copy':await navigator.clipboard.writeText(m.hidden_body&&revealed.has(m.id)?m.hidden_body:m.body);notice('NEX','Скопировано',null,{quiet:true});break;
    case 'pin':{
     const r=await sb.rpc('nex_pin',{k:c.k,mid:m.id,enabled:!m.pinned_at});
     if(r.error||!r.data)throw Error();if(current(c))loadThread();break
    }
    case 'delete':confirmErase(m.id,c);break;
-   case 'edit':modal('Изменить сообщение','<form id="nex-edit"><input type="hidden" name="record_id" value="'+m.id+'"><label class="form-field">Текст<textarea name="body" rows="5" required maxlength="4000">'+esc(m.body)+'</textarea></label>'+submit('Сохранить')+'</form>');break;
+   case 'edit':modal('Изменить сообщение','<form id="nex-edit"><input type="hidden" name="record_id" value="'+m.id+'"><label class="form-field">Текст<textarea name="body" rows="5" required maxlength="4000">'+esc(m.hidden_body||m.body)+'</textarea></label>'+submit('Сохранить')+'</form>');break;
   }
  }catch{$('#message-status').textContent='Не удалось выполнить действие.'}
 });
@@ -882,8 +909,8 @@ async function sendSticker(i){
 }
 $('#message-body').addEventListener('focus',closeStickers);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeStickers();if(dialog.open&&dialog.parentElement!==document.body&&!enrollment&&!issuedCodes)dialog.close()}});
-function openPeer(p){leaveThread();closeStickers();if(!p||!profile)return;if(getPrefs({k:'dm',t:p.id}).flagged)updatePref({k:'dm',t:p.id},{flagged:false});activeRoom=null;$('#private-compose').hidden=false;$('#private-note').textContent='Личная переписка · доступ только участникам';peer=p;lastRender='';$('#message-body').value='';$('#message-status').textContent='';$('#peer-avatar').innerHTML=avatarInner(p);setProfileColor($('#peer-avatar'),avatarColor(p));$('#peer-name').innerHTML=esc(p.display_name)+verified(p);$('#peer-username').textContent=p.is_official?'Официальный аккаунт NEX':p.status_text||'@'+p.username;$('#private-messages').innerHTML='<div class="empty-search">Загрузка…</div>';root.classList.add('in-chat','dm-mode');$('#channel-row').classList.remove('selected');if(dialog.open)dialog.close();if(matchMedia('(max-width:700px)').matches&&location.hash!=='#dm')history.pushState({screen:'dm'},'','#dm');renderChats();statusLine();checkVisit();messages()}
-function closePeer(){leaveThread();closeStickers();peer=null;activeRoom=null;$('#private-compose').hidden=false;lastRender='';root.classList.remove('dm-mode','in-chat');$('#private-messages').textContent='';$('#message-body').value='';if(location.hash==='#dm')history.replaceState(null,'',location.pathname+location.search);renderChats()}
+function openPeer(p){leaveThread();closeStickers();if(!p||!profile)return;if(getPrefs({k:'dm',t:p.id}).flagged)updatePref({k:'dm',t:p.id},{flagged:false});activeRoom=null;$('#private-compose').hidden=false;$('#private-note').textContent='Личная переписка · доступ только участникам';peer=p;lastRender='';$('#message-body').value='';$('#message-status').textContent='';$('#peer-avatar').innerHTML=avatarInner(p);setProfileColor($('#peer-avatar'),avatarColor(p));$('#peer-name').innerHTML=esc(p.display_name)+verified(p);$('#peer-username').textContent=p.is_official?'Официальный аккаунт NEX':p.status_text||'@'+p.username;$('#private-messages').innerHTML='<div class="empty-search">Загрузка…</div>';root.classList.add('in-chat','dm-mode');$('#channel-row').classList.remove('selected');if(dialog.open)dialog.close();if(matchMedia('(max-width:700px)').matches&&location.hash!=='#dm')history.pushState({screen:'dm'},'','#dm');renderChats();statusLine();checkVisit();messages();readQueue()}
+function closePeer(){if(activeRoom&&dialog.open&&dialog.querySelector('.room-hero,#nex-room-invite,#room-editor'))dialog.close();leaveThread();closeStickers();peer=null;activeRoom=null;$('#private-compose').hidden=false;lastRender='';root.classList.remove('dm-mode','in-chat');$('#private-messages').textContent='';$('#message-body').value='';if(location.hash==='#dm')history.replaceState(null,'',location.pathname+location.search);renderChats()}
 
 let rooms=[],roomLast=new Map(),activeRoom=null,roomRefreshing=false,issuedCodes=null,recoveryChecked=false,qrRun=0,seenIncoming=new Set(),pendingTarget=null;
 try{
@@ -1004,7 +1031,7 @@ async function scanQR(){
 function devices(){const d=deviceInfo();modal('Устройства','<div class="device-card"><span>'+d.icon+'</span><div><strong>'+esc(d.platform)+' · '+esc(d.browser)+'</strong><small>Текущее устройство</small></div></div><p class="auth-note">На компьютере откройте вход по QR-коду. Сканируйте код только со своего компьютера. После сканирования введите пароль на ПК.</p>'+(handheld()?'<button class="form-primary" data-nex="scan-qr">Сканировать QR-код</button>':'')+'<button class="setting-row" data-nex="security">Защита аккаунта <span>›</span></button><button class="setting-row danger" data-nex="logout-other">Завершить другие сеансы</button><p class="form-error" id="account-error" role="status"></p>')}
 
 async function notifications(){
- const p=notificationPrefs();modal('Уведомления и звуки','<div class="settings-section"><label class="switch-row"><span><strong>Звук сообщений</strong><small>Мягкий сигнал нового сообщения</small></span><input type="checkbox" data-notification="sound" '+(p.sound?'checked':'')+'></label><label class="switch-row"><span><strong>Всплывающие уведомления</strong><small>Показывать уведомление в NEX</small></span><input type="checkbox" data-notification="popups" '+(p.popups?'checked':'')+'></label><label class="switch-row"><span><strong>Предпросмотр сообщений</strong><small>Имя отправителя и текст</small></span><input type="checkbox" data-notification="preview" '+(p.preview?'checked':'')+'></label><button class="setting-row" data-nex="test-notification">Проверить звук и уведомление <span>›</span></button></div><div class="settings-section"><h3>Уведомления устройства</h3><div id="push-status" class="auth-note">Проверяем подписку…</div><button class="form-primary" data-nex="push-on">Включить push-уведомления</button><button class="form-alt" data-nex="push-off">Отключить на этом устройстве</button><p class="auth-note">На iPhone: Safari → Поделиться → На экран «Домой». Откройте NEX с иконки и нажмите «Включить push-уведомления».</p></div><p class="form-error" id="account-error" role="status"></p>');
+ const p=notificationPrefs();modal('Уведомления и звуки','<div class="settings-section"><label class="switch-row"><span><strong>Звук сообщений</strong><small>Мягкий сигнал нового сообщения</small></span><input type="checkbox" data-notification="sound" '+(p.sound?'checked':'')+'></label><label class="switch-row"><span><strong>Всплывающие уведомления</strong><small>Показывать уведомление в NEX</small></span><input type="checkbox" data-notification="popups" '+(p.popups?'checked':'')+'></label><label class="switch-row"><span><strong>Предпросмотр сообщений</strong><small>Имя отправителя и текст</small></span><input type="checkbox" data-notification="preview" '+(p.preview?'checked':'')+'></label><label class="switch-row"><span><strong>Вибрация</strong><small>'+(typeof navigator.vibrate==='function'?'Короткая в чате, двойная вне чата':'Браузер не поддерживает вибрацию. Для push проверьте настройки телефона.')+'</small></span><input type="checkbox" data-notification="vibrate" '+(p.vibrate?'checked':'')+' '+(typeof navigator.vibrate==='function'?'':'disabled')+'></label><button class="setting-row" data-nex="test-notification">Проверить сигнал <span>›</span></button></div><div class="settings-section"><h3>Уведомления устройства</h3><div id="push-status" class="auth-note">Проверяем подписку…</div><button class="form-primary" data-nex="push-on">Включить push-уведомления</button><button class="form-alt" data-nex="push-off">Отключить на этом устройстве</button><p class="auth-note">На iPhone: Safari → Поделиться → На экран «Домой». Откройте NEX с иконки и нажмите «Включить push-уведомления».</p></div><p class="form-error" id="account-error" role="status"></p>');
  try{const s=await activeSubscription();if($('#push-status'))$('#push-status').textContent=s?'Уведомления устройства включены':pushSupported()?'Уведомления устройства выключены':'Для push установите NEX на главный экран iPhone.'}catch{if($('#push-status'))$('#push-status').textContent='Не удалось проверить подписку.'}
  try{await callPush('key');if($('#push-status'))$('#push-status').textContent+=' · сервер готов'}catch{if($('#push-status'))$('#push-status').textContent+=' · сервер push недоступен'}
 }
@@ -1017,7 +1044,7 @@ async function refreshOfficialPosts(scroll=false){
  if(!unlocked)return;
  const revision=++officialRevision,g=generation;
  try{
-  const {data,error:e}=await sb.from('nex_official_posts').select('id,title,body,art,created_at,photo_version').order('created_at',{ascending:false}).order('id',{ascending:false}).limit(1000);
+  const {data,error:e}=await sb.from('nex_official_posts').select('id,title,body,art,created_at,photo_version,gallery_size').eq('collected',false).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(1000);
   if(g!==generation||!unlocked||revision!==officialRevision)return;
   if(e)throw e;
   const rows=(data||[]).slice().reverse(),next=JSON.stringify(rows);
@@ -1059,7 +1086,15 @@ document.addEventListener('click',e=>{
   if(!form.isConnected)return;
   const send=form.querySelector('[type=submit]');send.disabled=true;
   try{
-   if(avatar){
+   if(button.dataset.photoFor==='room'){
+    form.avatarData=await encodeAvatar(file);
+    button.querySelector('.person-avatar').innerHTML='<img alt="Выбранное фото" src="'+form.avatarData+'">';form.querySelector('.red-x').hidden=false
+   }else if(button.dataset.photoFor==='cover'){
+    form.coverData=await postImage(file);showCover(form.querySelector('.profile-editor'),form.coverData)
+   }else if(button.dataset.photoFor==='official'){
+    if(form.album.length>=20)return;
+    form.album.push(await postImage(file));form.albumDirty=true;previewAlbum(form)
+   }else if(avatar){
     const url=await encodeAvatar(file);form.avatarData=url;form.elements.remove_avatar.checked=false;
     form.querySelector('.profile-editor .person-avatar').innerHTML='<img alt="" src="'+url+'">';
    }else{
@@ -1074,8 +1109,8 @@ function officialEditor(id=null){
  if(!canPublish())return;
  const post=id?posts.find(p=>p.id===String(id)):null;
  if(id&&!post)return;
- modal(post?'Редактировать публикацию':'Новая публикация','<div class="official-publish-as"><img src="./icons/icon.svg?v=110" alt=""><span><strong>NEX '+badge('Официальный канал NEX')+'</strong><small>Публикация от имени канала</small></span></div><form id="nex-official-post">'+(post?'<input type="hidden" name="record_id" value="'+esc(post.id)+'">':'')+'<label class="form-field">Заголовок <small>необязательно</small><input type="text" name="title" maxlength="120" placeholder="Например, обновление NEX" value="'+esc(post?.title||'')+'"></label><button type="button" class="pick-cover" data-photo-for="official">'+sym('image')+' Добавить или заменить фото</button><img class="post-photo" id="post-preview" alt="Предпросмотр" hidden><label class="profile-remove"><input type="checkbox" name="remove_photo"> Убрать фото</label><label class="form-field">Текст публикации<textarea name="body" rows="6" maxlength="8000" placeholder="Расскажите о новостях…">'+esc(post?.body||'')+'</textarea></label><p class="auth-note">Запись увидят все зарегистрированные пользователи мессенджера.</p>'+submit(post?'Сохранить изменения':'Опубликовать')+'</form>'+alt('close','Отмена'));
- if(post?.photo_version){const el=$('#post-preview');el.dataset.id=post.id;el.dataset.photo=post.photo_version;el.hidden=false;loadPhoto(el)}
+ modal(post?'Редактировать публикацию':'Новая публикация','<div class="official-publish-as"><img src="./icons/icon.svg?v=120" alt=""><span><strong>NEX '+badge('Официальный канал NEX')+'</strong><small>Публикация от имени канала</small></span></div><form id="nex-official-post">'+(post?'<input type="hidden" name="record_id" value="'+esc(post.id)+'">':'')+'<label class="form-field">Заголовок <small>необязательно</small><input type="text" name="title" maxlength="120" placeholder="Например, обновление NEX" value="'+esc(post?.title||'')+'"></label><button type="button" class="pick-cover" data-photo-for="official">'+sym('image')+' Добавить фото</button><div class="album-preview"></div><label class="form-field">Текст публикации<textarea name="body" rows="6" maxlength="8000" placeholder="Расскажите о новостях…">'+esc(post?.body||'')+'</textarea></label><p class="auth-note">Запись увидят все зарегистрированные пользователи мессенджера.</p>'+submit(post?'Сохранить изменения':'Опубликовать')+'</form>'+alt('close','Отмена'));
+ albumEditor(post)
 }
 function officialDelete(id){
  if(!canPublish()||!posts.some(p=>p.id===String(id)))return;
@@ -1084,8 +1119,15 @@ function officialDelete(id){
 async function refreshRooms(){
  if(!unlocked)return;if(roomRefreshing){roomsPending=true;return}roomRefreshing=true;const g=generation;
  try{
-  const r=await sb.from('nex_rooms').select('id,owner_id,kind,title,description,created_at').order('created_at',{ascending:false});
+  const [r,totals]=await Promise.all([sb.from('nex_rooms').select('id,owner_id,kind,title,description,created_at,avatar_url').order('created_at',{ascending:false}),sb.rpc('nex_room_totals')]);
   if(r.error)throw r.error;if(g!==generation)return;rooms=r.data||[];
+  const byId=new Map((totals.data||[]).map(x=>[x.room,x]));
+  for(const item of rooms)item.stats=byId.get(item.id);
+  if(!document.hidden&&rooms.some(x=>x.stats?.pending))welcomeRooms(g);
+  if(activeRoom&&byId.has(activeRoom.id)){
+   activeRoom=rooms.find(x=>x.id===activeRoom.id)||activeRoom;
+   refreshHeader(activeRoom)
+  }
   const result=await sb.from('nex_room_inbox').select('*').order('created_at',{ascending:false});if(result.error)throw result.error;if(g!==generation)return;
   const last=new Map();for(const m of result.data||[])if(!last.has(m.room_id))last.set(m.room_id,m);roomLast=last;
   if(activeRoom&&!rooms.some(r=>r.id===activeRoom.id))closePeer();
@@ -1158,18 +1200,78 @@ async function chatCommand(c,cmd){
  }
  const k={pin:'pinned',flag:'flagged',mute:'muted'}[cmd];if(k)await updatePref(c,{[k]:!p[k]})
 }
+let pickerSeq=0;
 function memberPicker(exclude=[]){
  const options=chats.filter(x=>{
   const {cleared}=getPrefs({k:'dm',t:x.person.id});
   return !exclude.includes(x.person.id)&&x.person.id!==user.id&&(!cleared||x.last?.created_at>cleared)
+ }).map(x=>x.person);
+ const key=++pickerSeq;
+ queueMicrotask(()=>{
+  const box=$('[data-people="'+key+'"]');if(!box)return;
+  const input=box.querySelector('input'),list=box.querySelector('.picker-list'),status=box.querySelector('small');
+  let seq=0,all=new Map(),timer;
+  const draw=(items,q,looking=false)=>{
+   const seen=new Map([...pickedMembers,...options.map(p=>[p.id,p]),...items.map(p=>[p.id,p])]);
+   all=new Map([...seen].filter(([id,p])=>id!==user.id&&!exclude.includes(id)&&(!q||[p.username,p.display_name].some(t=>t.toLowerCase().includes(q)))));
+   status.textContent=(looking?'Поиск…':q?'Найдено · '+all.size:'Недавние чаты')+'   ·   Выбрано '+pickedMembers.size;
+   list.innerHTML=[...all.values()].map(p=>'<label class="pick-person">'+avatar(p)+'<span>'+highlighted(p.display_name,q)+verified(p)+'<small>@'+highlighted(p.username,q)+'</small></span><input type="checkbox" name="picked" value="'+p.id+'" '+(pickedMembers.has(p.id)?'checked':'')+'></label>').join('');
+   if(!all.size&&!looking)list.innerHTML='<p class="auth-note">'+(q?'Никого не нашли. Проверьте имя или @ID.':'Найдите участника по имени или @ID')+'</p>'
+  };
+  input.oninput=()=>{
+   const q=normalize(input.value),n=++seq;clearTimeout(timer);draw([],q,!!q);
+   if(!q)return;
+   if(!/^[\p{L}\p{N}_ .-]{1,60}$/u.test(q)){draw([],q);return}
+   timer=setTimeout(async()=>{
+    const match=q.replaceAll('_','\\_');
+    const lookup=(key,pat)=>sb.from('nex_profiles').select(columns).ilike(key,pat).neq('id',user.id).order('username').limit(20);
+    const r=await Promise.all([lookup('username',match+'%'),lookup('display_name','%'+match+'%')]);
+    if(n===seq&&box.isConnected)draw(r.flatMap(x=>x.data||[]),q)
+   },220)
+  };
+  list.onchange=e=>{
+   const t=e.target,p=all.get(t.value);
+   if(t.checked&&p)pickedMembers.set(p.id,p);else pickedMembers.delete(t.value);
+   input.value='';input.oninput()
+  };
+  input.oninput()
  });
- return '<label class="form-field">Добавить по @ID<textarea name="usernames" rows="2" placeholder="@alex, @maria"></textarea></label>'+(options.length?'<h3 class="picker-title">Недавние чаты</h3><div class="picker-list">'+options.map(({person:p})=>'<label class="pick-person">'+avatar(p)+'<span>'+esc(p.display_name)+verified(p)+'<small>@'+esc(p.username)+'</small></span><input type="checkbox" name="picked" value="'+p.id+'" '+(pickedMembers.has(p.id)?'checked':'')+'></label>').join('')+'</div>':'')
+ return '<div class="member-search" data-people="'+key+'"><input class="pulse-search" type="search" name="usernames" autocomplete="off" placeholder="Имя или @ID" aria-label="Поиск участников"><small></small><div class="picker-list"></div></div>'
 }
-document.addEventListener('change',e=>{
- const t=e.target;if(t.name!=='picked')return;
- const p=chats.find(x=>x.person.id===t.value)?.person;
- if(t.checked&&p)pickedMembers.set(p.id,p);else pickedMembers.delete(t.value)
+function roomPhoto(r){
+ const src=safeAvatar(r);
+ return '<div class="room-photo"><button type="button" class="photo-pick" data-photo-for="room"><span class="person-avatar">'+(src?'<img alt="" src="'+src+'">':sym('camera'))+'</span>Фото '+(r.kind==='channel'?'канала':'группы')+'</button><button type="button" class="red-x" aria-label="Убрать фото" '+(src?'':'hidden')+'>'+line('close')+'</button></div>'
+}
+document.addEventListener('click',e=>{
+ const clear=e.target.closest('.room-photo .red-x');if(!clear)return;
+ clear.form.avatarData='';clear.hidden=true;clear.parentNode.querySelector('.person-avatar').innerHTML=sym('camera')
 });
+const canManage=r=>!!r&&(r.owner_id===user?.id||!!r.stats?.manager);
+const roomPic=r=>safeAvatar(r)?'<img alt="" src="'+r.avatar_url+'">':esc(initials(r.title));
+const roomAvatar=r=>'<span class="person-avatar '+(r.kind==='channel'?'channel-avatar':'group-avatar')+'">'+roomPic(r)+'</span>';
+function memberCount(r){
+ const n=Number(r.stats?.members);
+ if(!Number.isFinite(n))return 'Уточняем состав…';
+ const ending=n%100>=11&&n%100<=14?2:n%10===1?0:n%10>=2&&n%10<=4?1:2;
+ const nouns=r.kind==='channel'?['подписчик','подписчика','подписчиков']:['участник','участника','участников'];
+ return n+' '+nouns[ending]+' · '+Number(r.stats.online||0)+' в сети'
+}
+function refreshHeader(r){
+ const av=$('#peer-avatar');delete av.dataset.profileColor;av.style.removeProperty('--user-color');av.classList.remove('present');
+ if(av.innerHTML!==roomPic(r))av.innerHTML=roomPic(r);
+ $('#peer-name').textContent=r.title;$('#private-compose').hidden=r.kind==='channel'&&!canManage(r);statusLine();
+ if($('#room-totals'))$('#room-totals').textContent=memberCount(r)
+}
+async function welcomeRooms(g){
+ const r=await sb.rpc('nex_invites');
+ if(r.error||!unlocked||g!==generation)return;
+ (r.data||[]).forEach(({room,title,kind},i)=>setTimeout(()=>{
+  if(!unlocked||generation!==g)return;
+  notice('NEX','Вас добавили в '+(kind==='group'?'группу':'канал')+' «'+title+'»',()=>openTarget('room:'+room))
+ },i*5600))
+}
+
+
 const marks=['❤️','👍','😂','🔥','👏','🎉','😮','😢','👎','🤝','😍','💯'];
 let reactions=[],reactionSeq=0;
 function paintMarks(){
@@ -1204,7 +1306,7 @@ function quote(m){
 }
 function setReply(m){
  replyTo=m;const el=$('#reply-bar');el.hidden=!m;
- if(m){el.querySelector('span').textContent=preview(m);$('#message-body').focus()}
+ if(m){el.querySelector('span').textContent=preview(m);$('#message-body').focus({preventScroll:true})}
 }
 $('#reply-bar').onclick=()=>setReply(null);
 function forward(m,card=null){
@@ -1215,7 +1317,7 @@ function forward(m,card=null){
  }
  for(const r of rooms){
   const {cleared}=getPrefs({k:'room',t:r.id});
-  if(r.kind==='channel'&&r.owner_id!==user.id||cleared&&(roomLast.get(r.id)?.created_at||r.created_at)<=cleared)continue;
+  if(r.kind==='channel'&&!canManage(r)||cleared&&(roomLast.get(r.id)?.created_at||r.created_at)<=cleared)continue;
   targets.push({k:'room',t:r.id,name:r.title,icon:glyph('chat')})
  }
  const contact=card?'<div class="pick-person">'+avatar(card)+'<span>'+esc(card.display_name)+verified(card)+'<small>@'+esc(card.username)+'</small></span></div><button id="share-contact" class="secondary-primary" data-social="external">'+(navigator.share?'Поделиться в другом приложении':'Скопировать ссылку')+'</button>':'';
@@ -1224,7 +1326,7 @@ function forward(m,card=null){
   const dest=targets[+b.dataset.dest];
   modal('Отправить в «'+dest.name+'»?','<p class="auth-note">'+esc(preview(m).slice(0,130))+'</p><button class="form-primary" id="forward-send">'+(card?'Отправить профиль':'Переслать')+'</button>'+alt('close','Отмена')+'<p class="form-error" id="account-error"></p>');
   $('#forward-send').onclick=async e=>{
-   const btn=e.target;btn.disabled=true;const row={id:crypto.randomUUID(),body:m.body,forwarded:!card,[dest.k==='room'?'room_id':'recipient_id']:dest.t};
+   const btn=e.target;btn.disabled=true;const row={id:crypto.randomUUID(),body:m.body,hidden_body:m.hidden_body||null,forwarded:!card,[dest.k==='room'?'room_id':'recipient_id']:dest.t};
    let path;
    try{
     if(m.media){
@@ -1250,7 +1352,7 @@ function putMenu(html,x,y){
 
 function createRoom(kind,resume=false){
  if(!resume){pickedMembers.clear();roomDraft=null}
- modal(kind==='channel'?'Создать канал':'Создать группу','<form id="nex-create-room"><input type="hidden" name="kind" value="'+kind+'">'+field('Название','title','text','maxlength="70" placeholder="Название" value="'+esc(roomDraft?.title||'')+'"')+memberPicker()+'<p class="auth-note">'+(kind==='channel'?'Публиковать сообщения сможет создатель.':'Участники смогут общаться друг с другом.')+'</p>'+submit('Создать')+'</form>');
+ modal(kind==='channel'?'Создать канал':'Создать группу','<form id="nex-create-room">'+roomPhoto({kind})+'<input type="hidden" name="kind" value="'+kind+'">'+field('Название','title','text','maxlength="70" placeholder="Название" value="'+esc(roomDraft?.title||'')+'"')+memberPicker()+'<p class="auth-note">'+(kind==='channel'?'Публиковать смогут владелец и администраторы.':'Участники смогут общаться друг с другом.')+'</p>'+submit('Создать')+'</form>');
  if(resume&&roomDraft)$('#nex-create-room [name=usernames]').value=roomDraft.usernames||'';
 }
 async function resolveMembers(raw){
@@ -1265,30 +1367,99 @@ async function addMembers(room,ids){
 function openRoom(r){leaveThread();closeStickers();
  if(!r||!unlocked)return;
  if(getPrefs({k:'room',t:r.id}).flagged)updatePref({k:'room',t:r.id},{flagged:false});peer=null;activeRoom=r;lastRender='';$('#message-body').value='';$('#message-status').textContent='';
- $('#peer-avatar').textContent=initials(r.title);delete $('#peer-avatar').dataset.profileColor;$('#peer-avatar').style.removeProperty('--user-color');$('#peer-name').textContent=r.title;$('#peer-username').textContent=roomLabel(r);
- $('#private-note').textContent=r.kind==='channel'?'Канал · публикации создателя':'Групповая переписка';
- $('#private-compose').hidden=r.kind==='channel'&&r.owner_id!==user.id;
+ refreshHeader(r);
+ $('#private-note').textContent=r.kind==='channel'?'Канал · публикации команды':'Групповая переписка';
  $('#private-messages').innerHTML='<div class="empty-search">Загрузка…</div>';
  root.classList.add('in-chat','dm-mode');$('#channel-row').classList.remove('selected');if(dialog.open)dialog.close();
- if(matchMedia('(max-width:700px)').matches&&location.hash!=='#dm')history.pushState({screen:'dm'},'','#dm');renderChats();statusLine();roomMessages();
+ if(matchMedia('(max-width:700px)').matches&&location.hash!=='#dm')history.pushState({screen:'dm'},'','#dm');renderChats();statusLine();roomMessages();readQueue();
 }
 
-async function roomInfo(resume=false){
- if(!resume){pickedMembers.clear();roomDraft=null}
- const r=activeRoom;if(!r)return;
- modal(roomLabel(r),'<p class="auth-note">Загрузка участников…</p>');
+async function roomInfo(){
+ const r=activeRoom,c=thread();if(!r)return;
+ pickedMembers.clear();
+ modal(roomLabel(r),'<p class="auth-note" id="members-wait">Загрузка участников…</p>');
+ const wait=$('#members-wait');
  try{
-  const m=await sb.from('nex_room_members').select('user_id').eq('room_id',r.id);if(m.error)throw m.error;
-  const ids=m.data.map(x=>x.user_id);let people=[];if(ids.length){const q=await sb.from('nex_profiles').select(columns).in('id',ids);if(q.error)throw q.error;people=q.data}
-  if(activeRoom?.id!==r.id||!dialog.open)return;
-  const owner=r.owner_id===user.id;
-  modal(roomLabel(r),'<div class="modal-center"><div class="person-avatar profile-avatar" style="margin:auto">'+esc(initials(r.title))+'</div><h3>'+esc(r.title)+'</h3><p>'+people.length+' участник(ов)</p></div>'+(r.description?'<p class="auth-note">'+esc(r.description)+'</p>':'')+''+(owner?'<form id="nex-room-invite">'+memberPicker(ids)+submit('Добавить участников')+'</form>':'')+'<div class="settings-section"><h3>Участники</h3>'+people.map(p=>'<div class="member-row"><button type="button" class="view-member" data-view-user="'+p.id+'">'+avatar(p)+'<span><strong>'+esc(p.display_name)+verified(p)+'</strong><small>@'+esc(p.username)+(p.id===r.owner_id?' · Создатель':'')+'</small></span></button>'+(owner&&p.id!==r.owner_id?'<button class="danger" data-nex="room-remove" data-id="'+esc(p.id)+'">Удалить</button>':'')+'</div>').join('')+'</div>'+(!owner?'<button class="setting-row danger" data-nex="room-leave">Покинуть '+(r.kind==='channel'?'канал':'группу')+'</button>':'')+(owner?'':'<p class="form-error" id="account-error" role="status"></p>'));
-  if(resume&&roomDraft&&$('#nex-room-invite'))$('#nex-room-invite [name=usernames]').value=roomDraft.usernames||'';
- }catch(e){error(errText(e))}
+  const m=await sb.from('nex_room_members').select('user_id,is_admin').eq('room_id',r.id);if(m.error)throw m.error;
+  const ids=m.data.map(x=>x.user_id),admins=new Set(m.data.filter(x=>x.is_admin).map(x=>x.user_id));
+  const people=[],online=new Set([user.id]);
+  for(let i=0;i<ids.length;i+=75){
+   const part=ids.slice(i,i+75);
+   const [q,status]=await Promise.all([sb.from('nex_profiles').select(columns).in('id',part),sb.rpc('nex_online',{ids:part})]);
+   if(q.error)throw q.error;people.push(...q.data);
+   for(const p of status.data||[])online.add(p.person)
+  }
+  if(!current(c)||!wait.isConnected||!dialog.open)return;
+  const owner=r.owner_id===user.id,manager=owner||admins.has(user.id),kind=r.kind==='channel'?'канал':'группу';
+  const rank=p=>p.id===r.owner_id?4:admins.has(p.id)?3:online.has(p.id)?2:1;
+  people.sort((x,y)=>rank(y)-rank(x)||x.display_name.localeCompare(y.display_name));
+  const tool=(name,icon,label)=>'<button type="button" data-room-act="'+name+'">'+line(icon)+'<span>'+label+'</span></button>';
+  const entries=people.map(p=>{
+   const creator=p.id===r.owner_id,admin=admins.has(p.id);
+   return '<div class="room-person"><button class="view-member" data-view-user="'+p.id+'"><span class="presence-wrap '+(online.has(p.id)?'present':'')+'">'+avatar(p)+'</span><span><strong>'+esc(p.display_name)+verified(p)+'</strong><small>'+(online.has(p.id)?'в сети':'@'+esc(p.username))+'</small></span></button>'+
+    (creator||admin?'<small class="role-badge">'+(creator?'Владелец':'Админ')+'</small>':'')+
+    (owner&&!creator?'<button class="grant-role '+(admin?'is-admin':'')+'" data-admin="'+p.id+'" aria-label="'+(admin?'Снять права администратора':'Назначить администратором')+'">'+line('shield')+'</button>':'')+
+    (manager&&!creator&&p.id!==user.id&&(owner||!admin)?'<button class="red-x" data-kick="'+p.id+'" aria-label="Убрать участника">'+line('close')+'</button>':'')+'</div>'
+  }).join('');
+  const list=(manager?'<button id="add-members">'+line('plus')+'Добавить участников</button>':'')+entries;
+  const muted=getPrefs(c).muted;
+  modal(roomLabel(r),'<div class="room-hero">'+(safeAvatar(r)?'<img alt="Фото" src="'+r.avatar_url+'">':roomAvatar(r))+
+   '<h3>'+esc(r.title)+'</h3><span id="room-totals">'+esc(memberCount(r))+'</span><div class="room-tools">'+tool('mute','bell',muted?'Вкл. звук':'Выкл. звук')+tool('search','find','Поиск')+(manager?tool('edit','edit','Изменить'):'')+(!owner?tool('leave','exit','Покинуть'):'')+'</div></div>'+
+   sharedPanel(list)+(owner?'<button class="form-alt room-danger" data-room-act="delete">Удалить '+kind+'</button>':'')+'<p class="form-error" id="account-error"></p>');
+  wireShared(c);
+  const edit=()=>{
+   modal('Изменить '+kind,'<form id="room-editor">'+roomPhoto(r)+field('Название','title','text','maxlength="70" value="'+esc(r.title)+'"')+submit('Сохранить')+'</form><button class="form-alt" data-nex="peer-info">Назад</button>');
+   $('#room-editor').onsubmit=async ev=>{
+    ev.preventDefault();const form=ev.target,values={title:form.elements.title.value.trim()};
+    if(!current(c)||!values.title)return;
+    const save=form.querySelector('[type=submit]');save.disabled=true;
+    if(form.avatarData!==undefined)values.avatar_url=form.avatarData;
+    const result=await sb.from('nex_rooms').update(values).eq('id',r.id).select('id').single();
+    save.disabled=false;if(result.error){error(errText(result.error));return}
+    if(!current(c))return;
+    Object.assign(activeRoom,values);refreshHeader(activeRoom);renderChats();roomInfo();refreshRooms()
+   }
+  };
+  if(manager)$('#add-members').onclick=()=>{
+   pickedMembers.clear();modal('Добавить участников','<form id="nex-room-invite">'+memberPicker(ids)+submit('Добавить')+'</form><button class="form-alt" data-nex="peer-info">Назад</button>')
+  };
+  if(safeAvatar(r))$('.room-hero img').onclick=()=>lightbox([r.avatar_url]);
+  for(const button of dialog.querySelectorAll('[data-room-act],[data-admin],[data-kick]'))button.onclick=async()=>{
+   if(!current(c))return;
+   const {roomAct:action,admin,kick}=button.dataset,id=admin||kick||user.id;
+   const name=people.find(p=>p.id===id)?.display_name;
+   if(action==='edit')return edit();
+   if(action==='search'){dialog.close();return findInThread()}
+   if(action==='mute'){await updatePref(c,{muted:!muted});if(current(c))roomInfo();return}
+   const removing=action==='delete',leaving=action==='leave';
+   const label=removing?'Удалить '+kind:leaving?'Покинуть '+kind:kick?'Убрать участника':admins.has(id)?'Снять права администратора':'Назначить администратором';
+   const note=removing?'«'+r.title+'» и вся переписка исчезнут у всех участников. Отменить удаление нельзя.':leaving?'Вы потеряете доступ к переписке в «'+r.title+'».':kick?name+' потеряет доступ к переписке.':admins.has(id)?name+' останется обычным участником.':name+' сможет управлять участниками, изменять оформление и модерировать сообщения.';
+   const d=popup(label+'?','<p class="auth-note">'+esc(note)+'</p><button class="form-primary '+(admin?'':'destructive')+'">'+label+'</button>');
+   d.querySelector('.form-primary').onclick=async ev=>{
+    if(!current(c)||!d.open)return;
+    ev.target.disabled=true;
+    const members=sb.from('nex_room_members');
+    const req=removing?sb.from('nex_rooms').delete().eq('id',r.id).select('id'):
+      (admin?members.update({is_admin:!admins.has(id)}):members.delete()).eq('room_id',r.id).eq('user_id',id).select('user_id');
+    const result=await req.single();
+    if(result.error){d.querySelector('p').textContent=errText(result.error);ev.target.disabled=false;return}
+    d.close();if(!current(c))return;
+    if(removing||leaving){dialog.close();closePeer()}else roomInfo();
+    refreshRooms()
+   }
+  }
+ }catch(e){if(wait.isConnected)wait.textContent=errText(e)}
 }
+
+
 async function openTarget(target){
  if(!unlocked)return;const [kind,id]=String(target).split(':');if(!/^[a-f0-9-]{36}$/i.test(id||''))return;
- if(kind==='room'){const r=await sb.from('nex_rooms').select('*').eq('id',id).maybeSingle();if(r.data)openRoom(r.data)}
+ if(kind==='room'){
+  const existing=rooms.find(x=>x.id===id);
+  if(existing){openRoom(existing);return}
+  const r=await sb.from('nex_rooms').select('*').eq('id',id).maybeSingle();
+  if(r.data){openRoom(r.data);refreshRooms()}
+ }
  else if(kind==='dm'){const p=await sb.from('nex_profiles').select(columns).eq('id',id).maybeSingle();if(p.data)openPeer(p.data)}
 }
 async function onIncoming(m,kind){
@@ -1297,8 +1468,10 @@ async function onIncoming(m,kind){
  const origin={k:kind,t:m.room_id||m.sender_id};
  if(getPrefs(origin).muted)return;
  if(watching(origin)){playTone(true);return}
- const g=generation,p=await sb.from('nex_profiles').select(columns).eq('id',m.sender_id).maybeSingle();
- if(watching(origin))return;
+ const g=generation;
+ const local=chats.find(x=>x.person.id===m.sender_id)?.person;
+ const p=local?{data:local}:await sb.from('nex_profiles').select(columns).eq('id',m.sender_id).maybeSingle();
+ if(watching(origin)){playTone(true);return}
  if(document.hidden&&await activeSubscription().catch(()=>null))return;
  if(g!==generation||!unlocked)return;
  const name=p.data?.display_name||'NEX';
@@ -1350,7 +1523,7 @@ async function syncSession(session){
   if(!profile){profileForm();return}
   $('#gate-content').textContent='';setAccess(true);
   if(!matchMedia('(max-width:700px)').matches)root.classList.add('in-chat');
-  $('#account-btn').innerHTML=esc('@'+profile.username)+verified(profile);root.dataset.profileName=profile.display_name;root.dataset.profileId='@'+profile.username;root.dataset.profileAvatar=safeAvatar(profile);root.dataset.profileColor=avatarColor(profile);root.dataset.profileOfficial=String(profile.is_official===true);root.dataset.officialPublisher=String(canPublish());
+  $('#account-btn').innerHTML=avatar(profile)+'<span>'+esc('@'+profile.username)+'</span>'+verified(profile);loadStories();root.dataset.profileName=profile.display_name;root.dataset.profileId='@'+profile.username;root.dataset.profileAvatar=safeAvatar(profile);root.dataset.profileColor=avatarColor(profile);root.dataset.profileOfficial=String(profile.is_official===true);root.dataset.officialPublisher=String(canPublish());
   label('Подключено к NEX');renderChats();
   const id=user.id;let connectedOnce=false;
   pulse();
@@ -1364,7 +1537,9 @@ async function syncSession(session){
     .on('postgres_changes',{event:'INSERT',schema:'public',table:'nex_messages',filter:'recipient_id=eq.'+id},p=>{if(g===generation){refresh();onIncoming(p.new,'dm')}})
     .on('postgres_changes',{event:'INSERT',schema:'public',table:'nex_messages',filter:'sender_id=eq.'+id},()=>{if(g===generation)refresh()})
     .on('postgres_changes',{event:'INSERT',schema:'public',table:'nex_room_messages'},p=>{if(g===generation){refreshRooms();onIncoming(p.new,'room')}})
-    .on('postgres_changes',{event:'INSERT',schema:'public',table:'nex_room_members',filter:'user_id=eq.'+id},()=>{if(g===generation)refreshRooms()})
+    .on('postgres_changes',{event:'INSERT',schema:'public',table:'nex_room_members'},()=>{if(g===generation)refreshRooms()})
+    .on('postgres_changes',{event:'UPDATE',schema:'public',table:'nex_room_members'},p=>{if(g===generation&&p.new?.is_admin!==p.old?.is_admin)refreshRooms()})
+    .on('postgres_changes',{event:'UPDATE',schema:'public',table:'nex_rooms'},()=>{if(g===generation)refreshRooms()})
     .on('postgres_changes',{event:'*',schema:'public',table:'nex_official_posts'},()=>{if(g===generation)refreshOfficialPosts()})
     .on('postgres_changes',{event:'DELETE',schema:'public',table:'nex_messages'},p=>{if(g===generation)forgetMessage(p.old.id,false)})
     .on('postgres_changes',{event:'DELETE',schema:'public',table:'nex_room_messages'},p=>{if(g===generation)forgetMessage(p.old.id,true)})
@@ -1446,14 +1621,13 @@ document.addEventListener('click',async e=>{
    case'devices':devices();break;
    case'logout-other':{const r=await sb.auth.signOut({scope:'others'});if(r.error)throw r.error;error('Другие сеансы завершены');break}
    case'notifications':await notifications();break;
-   case'test-notification':notice('NEX','Так выглядит новое уведомление.',null);break;
+   case'test-notification':{const ok=await playTone();hint(!notificationPrefs().sound?'Звук выключен в NEX':ok?'Проверка звука · NEX':'Браузер приостановил звук. Коснитесь экрана и повторите.');break}
    case'push-on':try{await enablePush(callPush,notificationPrefs());pulse();await notifications()}catch(e){error(e.message||'Не удалось включить уведомления.')}break;
    case'push-off':await disablePush(callPush);await notifications();break;
    case'create-group':createRoom('group');break;
    case'create-channel':createRoom('channel');break;
    case'room':openRoom(rooms.find(r=>r.id===b.dataset.id));break;
-   case'room-remove':if(activeRoom&&activeRoom.owner_id===user.id){const r=await sb.from('nex_room_members').delete().eq('room_id',activeRoom.id).eq('user_id',b.dataset.id);if(r.error)throw r.error;await roomInfo()}break;
-   case'room-leave':if(activeRoom){const r=await sb.from('nex_room_members').delete().eq('room_id',activeRoom.id).eq('user_id',user.id);if(r.error)throw r.error;dialog.close();closePeer();refreshRooms()}break;
+
    case'pick-status':b.closest('form').elements.status_text.value=ui(b.dataset.value);document.querySelectorAll('.status-picks button').forEach(el=>el.classList.toggle('chosen',el===b));break;
    case'edit-profile':profileForm(true);break;
    case'security':await security();break;
@@ -1507,24 +1681,25 @@ document.addEventListener('submit',async e=>{
    }
    const r=await sb.from('nex_feed').insert({body,photo,story,clip});
    if(r.error){if(clip&&r.error.code)await storage.remove([path]);throw r.error}
-   if(form.isConnected)account()
+   loadStories();if(form.isConnected)account()
   }else if(formId==='nex-feed-delete'){
    const r=await sb.from('nex_feed').delete().eq('author',user.id).eq('id',d.get('record_id')).select('id,clip').single();
    if(r.error)throw r.error;
    if(r.data.clip)await storyBucket().remove([user.id+'/'+r.data.clip]);
-   account()
+   loadStories();account()
   }else if(formId==='nex-edit'){
    const c=thread(),body=String(d.get('body')||'').trim();
    if(!body){error('Введите текст');return}
-   const r=await sb.from(msgTable(c)).update({body}).eq('id',d.get('record_id')).eq('sender_id',user.id).select('id').single();
+   const r=await sb.from(msgTable(c)).update(threadRows.get(d.get('record_id'))?.hidden_body?{hidden_body:body}:{body}).eq('id',d.get('record_id')).eq('sender_id',user.id).select('id').single();
    if(r.error)throw r.error;
    dialog.close();c.k==='dm'?refresh():refreshRooms()
   }else if(formId==='nex-erase'){
    const room=d.get('kind')==='room',id=d.get('record_id');
-   const res=await sb.from(room?'nex_room_messages':'nex_messages').delete().eq('id',id).eq('sender_id',user.id).select('id').maybeSingle();
+   const del=sb.from(room?'nex_room_messages':'nex_messages').delete().eq('id',id);
+   const res=await (room&&canManage(activeRoom)?del:del.eq('sender_id',user.id)).select('id').maybeSingle();
    if(res.error||!res.data)throw res.error||Error();
    const old=threadRows.get(id)||pin;
-   if(old?.media&&old.id===id){
+   if(old?.media&&old.id===id&&old.sender_id===user.id){
     const path=mediaKey(old,{k:room?'room':'dm'});
     storage().remove([path]).then(r=>{if(r.error)notice('NEX','Сообщение удалено, но не удалось очистить файл.',null,{quiet:true})});
    }
@@ -1532,8 +1707,8 @@ document.addEventListener('submit',async e=>{
   }else if(formId==='nex-official-post'){
    if(!canPublish())throw {code:'42501'};
    const title=String(d.get('title')||'').trim(),body=String(d.get('body')||'').trim(),id=d.get('record_id');const values={title,body};
-   if(d.has('remove_photo'))values.photo=null;else if(form.photoData)values.photo=form.photoData;
-   if(!body&&!values.photo&&!(id&&!d.has('remove_photo')&&posts.find(p=>p.id===id)?.photo_version)){error('Добавьте текст или фотографию.');return}
+   if(form.albumDirty){values.photo=form.album[0]||null;values.gallery=form.album.slice(1)}
+   if(!body&&!values.photo&&!(id&&!form.albumDirty&&posts.find(p=>p.id===id)?.photo_version)){error('Добавьте текст или фотографию.');return}
    const r=id?await sb.from('nex_official_posts').update(values).eq('id',id).select('id').single():await sb.from('nex_official_posts').insert(values).select('id').single();
    if(r.error)throw r.error;
    dialog.close();await refreshOfficialPosts(!id);notice('NEX',id?'Публикация обновлена':'Публикация отправлена в официальный канал',null,{quiet:true});
@@ -1561,12 +1736,12 @@ document.addEventListener('submit',async e=>{
   }else if(formId==='nex-create-room'){
    const kind=d.get('kind'),title=String(d.get('title')).trim();if(!title||!['group','channel'].includes(kind))return;
    const ids=await resolveMembers(d.get('usernames'));
-   const r=await sb.from('nex_rooms').insert({kind,title,description:''}).select().single();if(r.error)throw r.error;
+   const r=await sb.from('nex_rooms').insert({kind,title,description:'',avatar_url:form.avatarData||''}).select().single();if(r.error)throw r.error;
    rooms.unshift(r.data);
    try{await addMembers(r.data,ids)}catch(e){openRoom(r.data);notice('Группа создана','Не удалось добавить всех участников. Добавьте их в информации о чате.',()=>roomInfo(),{quiet:true});refreshRooms();return}
    pickedMembers.clear();roomDraft=null;openRoom(r.data);refreshRooms();
   }else if(formId==='nex-room-invite'){
-   if(!activeRoom||activeRoom.owner_id!==user.id)return;const ids=await resolveMembers(d.get('usernames'));if(!ids.length){error('Выберите хотя бы одного пользователя.');return}await addMembers(activeRoom,ids);pickedMembers.clear();roomDraft=null;await roomInfo();
+   if(!canManage(activeRoom))return;const ids=await resolveMembers(d.get('usernames'));if(!ids.length){error('Выберите хотя бы одного пользователя.');return}await addMembers(activeRoom,ids);pickedMembers.clear();roomDraft=null;refreshRooms();await roomInfo();
   }else if(formId==='nex-reset'){
    const r=await sb.auth.resetPasswordForEmail(String(d.get('email')).trim(),{redirectTo:REDIRECT});if(r.error)throw r.error;
    modal('Проверьте почту','<p class="auth-note">Если аккаунт существует, придёт ссылка для восстановления пароля.</p>'+alt('login','Ко входу'));
@@ -1577,6 +1752,7 @@ document.addEventListener('submit',async e=>{
   }else if(formId==='nex-profile'){
    if(!user)return;
    const values={display_name:String(d.get('display_name')).trim(),username:normalize(d.get('username')),bio:String(d.get('bio')||'').trim(),status_text:String(d.get('status_text')||'').trim(),profile_color:form.dataset.color,city:d.get('city').trim(),occupation:d.get('occupation').trim(),website:d.get('website').trim()};
+   if(form.coverData!==undefined)values.cover=form.coverData;
    if(d.has('remove_avatar'))values.avatar_url='';else if(form.avatarData)values.avatar_url=form.avatarData;
    if(values.website){
     try{const u=new URL(values.website);if(u.protocol!=='https:'||u.username||u.password)throw Error()}catch{error('Укажите ссылку, начинающуюся с https://');return}
@@ -1589,7 +1765,7 @@ document.addEventListener('submit',async e=>{
    }):await sb.from('nex_profiles').insert(values);
    if(r.error)throw r.error;
    if(profile&&unlocked){
-    Object.assign(profile,values);root.dataset.profileName=profile.display_name;root.dataset.profileId='@'+profile.username;root.dataset.profileAvatar=safeAvatar(profile);root.dataset.profileColor=avatarColor(profile);$('#account-btn').innerHTML=esc('@'+profile.username)+verified(profile);
+    Object.assign(profile,values);root.dataset.profileName=profile.display_name;root.dataset.profileId='@'+profile.username;root.dataset.profileAvatar=safeAvatar(profile);root.dataset.profileColor=avatarColor(profile);$('#account-btn').innerHTML=avatar(profile)+'<span>'+esc('@'+profile.username)+'</span>'+verified(profile);loadStories();
     const setting=$('#settings-panel .settings-person');
     if(setting){
      const pic=setting.querySelector('.settings-avatar');
@@ -1607,10 +1783,15 @@ document.addEventListener('submit',async e=>{
    await syncSession(await currentSession());if(wasEnrollment&&unlocked)await security();
   }else if(formId==='message-form'){
    const p=peer,u=user,room=activeRoom,body=$('#message-body').value.trim();if((!p&&!room)||!u||!profile||!body)return;signal(null);
-   if(room){const res=await sb.from('nex_room_messages').insert({id:crypto.randomUUID(),room_id:room.id,body,reply_id:replyTo?.id||null});if(res.error)throw res.error;if(activeRoom?.id===room.id){setReply(null);$('#message-body').value='';await roomMessages();if(activeRoom?.id===room.id)$('#private-scroll').scrollTop=$('#private-scroll').scrollHeight}refreshRooms();return}
-   $('#message-status').textContent='';const id=crypto.randomUUID();
-   const r=await sb.from('nex_messages').insert({id,recipient_id:p.id,body,reply_id:replyTo?.id||null});if(r.error)throw r.error;
-   if(peer?.id===p.id&&user?.id===u.id){setReply(null);$('#message-body').value='';await messages();if(peer?.id===p.id)$('#private-scroll').scrollTop=$('#private-scroll').scrollHeight}refresh();
+   const c=thread(),opt=form.optionsToSend||{};form.optionsToSend=null;
+   const msg={id:crypto.randomUUID(),body,reply_id:replyTo?.id||null,[room?'room_id':'recipient_id']:c.t};
+   const r=await transmit(c,msg,opt);if(r.error)throw r.error;
+   if(current(c)&&user?.id===u.id){
+    if($('#message-body').value.trim()===body)$('#message-body').value='';
+    setReply(null);$('#message-status').textContent='';
+    if(!opt.due){await loadThread();if(current(c))tail.end()}
+   }
+   room?refreshRooms():refresh();
   }
  }catch(e){if(formId==='message-form')$('#message-status').textContent=errText(e);else error(errText(e))}
  finally{busy=false;if(btn)btn.disabled=false}
@@ -1626,5 +1807,266 @@ navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.type==='nex-o
 document.addEventListener('change',async e=>{
  if(e.target.name==='remove_photo'&&$('#post-preview'))$('#post-preview').hidden=e.target.checked||!$('#post-preview').src;
 });
+// An outbox row belongs to its sender. Only the server may release it.
+async function transmit(c,msg,opt={}){
+ if(opt.hidden){msg.hidden_body=msg.body;msg.body='Скрытое сообщение'}
+ if(opt.due)msg.due=opt.due;
+ const r=await sb.from(opt.due?'nex_outbox':msgTable(c)).insert(msg);
+ if(opt.due&&!r.error&&current(c)){hint('Отправка запланирована на '+fullDate(opt.due));readQueue()}
+ return r
+}
+const fullDate=value=>new Date(value).toLocaleString(locale(),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+const sendForm=$('#message-form');
+attachMenu(sendForm.querySelector('.send-btn'),opt=>{
+ if(busy||!thread()||!$('#message-body').value.trim())return;
+ sendForm.optionsToSend=opt;sendForm.requestSubmit();sendForm.optionsToSend=null
+});
+let queueSeq=0;
+async function readQueue(){
+ const c=thread(),bar=$('#pending-send'),seq=++queueSeq;
+ if(!c||!unlocked)return;
+ const q=await sb.from('nex_outbox').select('id,due,failed,body,media').eq(c.k==='room'?'room_id':'recipient_id',c.t).order('due');
+ if(seq!==queueSeq||!current(c)||q.error)return;
+ const rows=q.data||[];
+ bar.hidden=!rows.length;
+ const paint=list=>{
+  if(!rows.length){list.closest('dialog').close();return}
+  list.replaceChildren();
+  for(const row of rows){
+   const el=document.createElement('div');
+   el.innerHTML='<span><strong>'+esc(fullDate(row.due))+(row.failed?' · Не отправлено':'')+'</strong><small>'+esc(preview(row))+'</small></span><button aria-label="Отменить отправку">'+line('bin')+'</button>';
+   el.querySelector('button').onclick=async e=>{
+    e.currentTarget.disabled=true;
+    const r=await sb.from('nex_outbox').delete().eq('id',row.id).select('id').maybeSingle();
+    if(r.error){hint('Не удалось отменить отправку');readQueue();return}
+    if(r.data&&row.media)await storage().remove([mediaKey({...row,sender_id:user.id},c)]);
+    hint(r.data?'Отправка отменена':'Сообщение уже отправлено');readQueue()
+   };list.append(el)
+  }
+ };
+ if(rows.length){
+  bar.innerHTML=line('clock')+'<span>Отложенные · '+rows.length+'</span><small>'+(rows.some(m=>m.failed)?'Ошибка отправки':esc(fullDate(rows[0].due)))+'</small>';
+  bar.onclick=()=>paint(popup('Отложенные','<div id="outbox-list"></div>').querySelector('#outbox-list'))
+ }
+ if($('#outbox-list'))paint($('#outbox-list'))
+}
+setInterval(()=>{if(!document.hidden&&!$('#pending-send').hidden)readQueue()},5500);
+
+// Read older pages only on demand. A local deletion boundary applies to searches and galleries too.
+async function historyPages(c,el,show){
+ const result=[],cleared=getPrefs(c).cleared;
+ try{
+  while(current(c)&&el.isConnected&&unlocked){
+   let q=narrow(sb.from(msgTable(c)).select('*'),c);
+   if(cleared)q=q.gt('created_at',cleared);
+   const response=await q.order('created_at',{ascending:false}).order('id',{ascending:false}).range(result.length,result.length+99);
+   if(!el.isConnected||!current(c))return;
+   if(response.error)throw response.error;
+   result.push(...response.data);
+   const complete=response.data.length<100;
+   show(result,complete);if(complete)break
+  }
+ }catch{if(el.isConnected)el.textContent='Не удалось загрузить историю. Откройте раздел ещё раз.'}
+}
+const canSee=m=>!m.hidden_body||revealed.has(m.id);
+const searchText=m=>!canSee(m)?'':m.hidden_body||m.body;
+function markText(el,q){
+ const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT),nodes=[];
+ while(walker.nextNode())if(!walker.currentNode.parentNode.closest('button,time,.reactions'))nodes.push(walker.currentNode);
+ for(const node of nodes){
+  const t=document.createElement('template');t.innerHTML=highlighted(node.nodeValue,q);
+  if(t.content.querySelector('mark'))node.replaceWith(t.content)
+ }
+}
+function findInThread(){
+ const c=thread();if(!c)return;
+ const d=popup('Поиск в переписке','<input type="search" class="pulse-search" placeholder="Текст сообщения или подпись" aria-label="Поиск сообщения"><small class="found-count"></small><div class="history-results"></div>');
+ const input=d.querySelector('input'),out=d.querySelector('.history-results');
+ let all=[],done=false;
+ function draw(){
+  const q=input.value.trim(),hits=q?all.filter(m=>searchText(m).toLowerCase().includes(q.toLowerCase())):[];
+  d.querySelector('small').textContent=(q?'Найдено · '+hits.length:'Введите текст')+(done?'':' · загружаем историю…');
+  out.replaceChildren();
+  for(const m of hits){
+   const b=document.createElement('button');b.innerHTML='<small>'+esc(fullDate(m.created_at))+'</small><span>'+highlighted(searchText(m),q)+'</span>';
+   b.onclick=async()=>{
+    d.close();tail.pause();
+    if(!threadRows.has(m.id)){
+     const n=all.findIndex(v=>v.id===m.id);
+     historyLimit=Math.min(1000,n+40);await loadThread()
+    }
+    if(!current(c))return;
+    const row=$('[data-message="'+m.id+'"]');
+    if(!row){popup('Сообщение · '+fullDate(m.created_at),'<div class="history-detail">'+highlighted(searchText(m),q)+'</div>');return}
+    tail.pause();row.scrollIntoView({block:'center'});
+    for(const old of $('#private-messages').querySelectorAll('mark'))old.replaceWith(document.createTextNode(old.textContent));
+    row.normalize();markText(row,q);
+    row.animate([{opacity:.35},{opacity:1}],{duration:450})
+   };out.append(b)
+  }
+ }
+ input.oninput=draw;input.focus({preventScroll:true});draw();
+ historyPages(c,out,(data,complete)=>{all=data;done=complete;draw()})
+}
+$('#thread-find').onclick=findInThread;
+const sections={photo:'Фото',voice:'Голосовые',round:'Кружки',file:'Файлы',phone:'Номера'};
+function sharedPanel(members=''){
+ return '<section class="shared-panel"><div class="shared-tabs">'+(members?'<button data-tab="members" class="active">Участники</button>':'')+Object.entries(sections).map(([k,label])=>'<button type="button" data-tab="'+k+'">'+label+'</button>').join('')+'</div><div class="roster">'+members+'</div><div class="shared-items" hidden></div></section>'
+}
+function wireShared(c){
+ const panel=$('.shared-panel');if(!panel)return;
+ const roster=panel.querySelector('.roster'),body=panel.querySelector('.shared-items');
+ let data,done,mode,revision=0,observer;
+ async function render(){
+  const rev=++revision;
+  observer?.disconnect();
+  if(!current(c)||!body.isConnected||mode==='members')return;
+  body.className='shared-items tab-'+mode;
+  body.replaceChildren();
+  if(mode==='phone'){
+   const numbers=new Map(),actors=new Set(c.k==='dm'?[user.id,c.t]:[]);
+   for(const m of data){
+    if(!canSee(m))continue;
+    const handle=sharedUsername(m.body);if(handle)actors.add('@'+handle);
+    if(!m.media||m.media==='photo')for(const v of searchText(m).match(/\+?\d(?:[ ()-]?\d){8,14}(?!\d)/g)||[])numbers.set(v.replace(/\D/g,''),[v,'Из переписки'])
+   }
+   const handles=[...actors].filter(x=>x.startsWith('@')).map(x=>x.slice(1));
+   if(handles.length){
+    const cards=await sb.from('nex_profiles').select('id').in('username',handles.slice(0,100));
+    for(const p of cards.data||[])actors.add(p.id)
+   }
+   const ids=[...actors].filter(x=>!x.startsWith('@'));
+   const contacts=ids.length?await sb.from('nex_card_numbers').select('actor,number_text,visible').eq('visible',true).in('actor',ids):{};
+   if(rev!==revision||!body.isConnected)return;
+   for(const p of contacts.data||[])if(p.visible&&p.number_text)numbers.set(p.number_text.replace(/\D/g,''),[p.number_text,p.actor===user.id?'Ваш номер':p.actor===peer?.id?peer.display_name:'Из карточки контакта']);
+   for(const [num,[value,label]] of numbers)if(num.length>=9&&num.length<=15)body.insertAdjacentHTML('beforeend','<a href="tel:'+(value.startsWith('+')?'+':'')+num+'">'+esc(value)+'<small>'+esc(label)+'</small></a>')
+  }else{
+   const records=data.filter(x=>x.media===mode);
+   if(mode==='photo'){
+    observer=new IntersectionObserver((entries,io)=>{
+     for(const entry of entries){
+      if(!entry.target.isConnected||rev!==revision){io.unobserve(entry.target);continue}
+      if(entry.isIntersecting){io.unobserve(entry.target);entry.target.fetchPhoto()}
+     }
+    });
+    const io=observer;
+    const cleanup=new MutationObserver(()=>{if(!panel.isConnected||!dialog.open){io.disconnect();cleanup.disconnect()}});
+    cleanup.observe(dialog,{childList:true,subtree:true,attributes:true,attributeFilter:['open']});
+   }
+   for(const m of records){
+    const card=document.createElement('div');card.className='shared-card';body.append(card);
+    const open=async()=>{
+     if(mode==='file'){downloadFile(m);return}
+     card.innerHTML='<small>Загрузка…</small>';
+     try{
+      const url=await fetchFile(m,c);if(!card.isConnected||rev!==revision)return;
+      if(mode==='photo'){
+       card.innerHTML='<button aria-label="Открыть фото"><img alt="Фото" src="'+url+'"></button>';
+       card.querySelector('button').onclick=()=>lightbox([url])
+      }else card.innerHTML=(mode==='round'?'<video playsinline controls src="'+url+'"></video>':'<audio controls src="'+url+'"></audio>')+'<small>'+esc(fullDate(m.created_at))+'</small>'
+     }catch{card.innerHTML='<small>Вложение недоступно</small>'}
+    };
+    card.innerHTML='<button class="load-shared">'+(!canSee(m)?line('eye')+' Скрыто':mode==='file'?esc(m.body):mode==='voice'?'▶ Голосовое':mode==='round'?'▶ Кружок':'Фото')+'<small>'+esc(fullDate(m.created_at))+'</small></button>';
+    card.firstElementChild.onclick=()=>{revealed.add(m.id);open()};
+    if(mode==='photo'&&canSee(m)){
+     card.fetchPhoto=open;observer.observe(card)
+    }
+   }
+  }
+  if(!body.children.length)body.innerHTML='<p class="auth-note">'+(done?'Здесь пока ничего нет':'Загружаем…')+'</p>'
+ }
+ panel.querySelector('.shared-tabs').onclick=e=>{
+  const btn=e.target.closest('button');if(!btn||!current(c))return;
+  mode=btn.dataset.tab;
+  panel.querySelectorAll('button[data-tab]').forEach(x=>x.classList.toggle('active',x===btn));
+  roster.hidden=mode!=='members';body.hidden=!roster.hidden;
+  if(!data){data=[];historyPages(c,body,(rows,complete)=>{data=rows;done=complete;if(complete)render()})}
+  render()
+ }
+}
+
+let storySeq=0;
+async function loadStories(){
+ if(!unlocked||!profile||document.hidden)return;
+ const bar=$('#stories-bar'),seq=++storySeq,g=generation;
+ if(!bar.children.length){
+  bar.innerHTML='<div class="story-person"><button data-author="'+profile.id+'">'+avatar(profile)+'<span>Моя история</span></button><button id="new-story" aria-label="Добавить историю">'+line('plus')+'</button></div>';
+  bar.onclick=()=>{shownProfile=profile;composeFeed(true)}
+ }
+ const list=await sb.from('nex_feed').select('id,author,body,story,created_at,has_photo,clip').eq('story',true).gt('created_at',new Date(Date.now()-86400000).toISOString()).order('created_at',{ascending:false}).limit(300);
+ if(g!==generation||seq!==storySeq||list.error)return;
+ const live=list.data.filter(x=>x.story&&Date.now()-Date.parse(x.created_at)<86400000);
+ const ids=[...new Set(live.map(x=>x.author))].filter(id=>id!==user.id).slice(0,60);
+ const authors=ids.length?await sb.from('nex_profiles').select(columns).in('id',ids):{data:[]};
+ if(g!==generation||seq!==storySeq||!unlocked)return;
+ const people=new Map((authors.data||[]).map(p=>[p.id,p]));
+ const html=[profile,...ids.map(id=>people.get(id)).filter(Boolean)].map(p=>{
+  const own=p.id===user.id,available=live.some(x=>x.author===p.id);
+  return '<div class="story-person"><button data-author="'+p.id+'" class="'+(available?'ring':'')+'">'+avatar(p)+'<span>'+(own?'Моя история':esc(p.display_name))+'</span></button>'+(own?'<button id="new-story" aria-label="Добавить историю">'+line('plus')+'</button>':'')+'</div>'
+ }).join('');
+ const left=bar.scrollLeft;if(bar.innerHTML!==html){bar.innerHTML=html;bar.scrollLeft=left}
+ bar.onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const id=b.dataset.author||user.id;
+  const items=live.filter(x=>x.author===id).reverse();
+  if(id===user.id&&(b.id==='new-story'||!items.length)){shownProfile=profile;composeFeed(true);return}
+  if(!items.length)return;
+  shownProfile=id===user.id?profile:people.get(id);feedRows=items;storyView(items[0].id)
+ }
+}
+setInterval(loadStories,30000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&unlocked){loadStories();readQueue()}});
+function showCover(el,value){
+ if(!el)return;
+ const src=safeAvatar({avatar_url:value});
+ el.classList.toggle('has-cover',!!src);
+ if(src)el.style.setProperty('--profile-cover','url("'+src+'")');else el.style.removeProperty('--profile-cover')
+}
+async function loadCover(p,el){
+ if(!p||!el)return;
+ const r=await sb.from('nex_profiles').select('cover').eq('id',p.id).maybeSingle();
+ if(!el.isConnected||el.closest('form')?.coverData!==undefined)return;
+ showCover(el,r.data?.cover)
+}
+document.addEventListener('click',e=>{
+ if(e.target.matches('.profile-avatar img'))lightbox([e.target.src]);
+ if(e.target.closest('[data-clear-cover]')){
+  const form=$('#nex-profile');form.coverData='';showCover(form.querySelector('.profile-editor'),'')
+ }
+});
+async function postImages(id,version){
+ const r=await sb.from('nex_official_posts').select('photo,gallery').eq('id',id).eq('photo_version',version).maybeSingle();
+ if(!r.data||r.error)throw Error('album');
+ return [r.data.photo,...(r.data.gallery||[])].filter(x=>safeAvatar({avatar_url:x}))
+}
+$('#posts').addEventListener('click',async e=>{
+ const b=e.target.closest('[data-album]');if(!b||!unlocked)return;
+ b.disabled=true;
+ try{
+  const pictures=await postImages(b.dataset.album,b.querySelector('img').dataset.photo);
+  if(b.isConnected&&unlocked)lightbox(pictures)
+ }catch{hint('Не удалось загрузить фотографии')}finally{b.disabled=false}
+});
+function previewAlbum(form){
+ const box=form.querySelector('.album-preview');
+ box.innerHTML=form.album.map((src,i)=>'<div><img src="'+src+'" alt="Фото '+(i+1)+'"><button type="button" aria-label="Убрать фото" data-remove="'+i+'">'+line('close')+'</button></div>').join('');
+ box.onclick=e=>{
+  const button=e.target.closest('button');
+  if(button){form.album.splice(Number(button.dataset.remove),1);form.albumDirty=true;previewAlbum(form)}
+  else if(e.target.tagName==='IMG')lightbox(form.album,form.album.indexOf(e.target.src))
+ };
+ form.querySelector('[data-photo-for=official]').disabled=form.album.length>=20
+}
+async function albumEditor(post){
+ const form=$('#nex-official-post');form.album=[];
+ if(post?.photo_version){
+  const button=form.querySelector('[data-photo-for=official]');button.disabled=true;
+  try{form.album=await postImages(post.id,post.photo_version)}
+  catch{error('Не удалось загрузить альбом. Можно изменить текст отдельно.');return}
+ }
+ previewAlbum(form)
+}
+
+
 modeIcon();
 boot();

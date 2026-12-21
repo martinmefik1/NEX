@@ -251,13 +251,60 @@ NEX хранит данные для входа и настроек. При сл
 Небесный|Sky|Cielo|Himmel|Ciel|Gök mavisi
 Сливовый|Plum|Ciruela|Pflaume|Prune|Erik
 Воспроизвести|Play|Reproducir|Abspielen|Lecture|Oynat
+Вибрация|Vibration|Vibración|Vibration|Vibration|Titreşim
+Короткая в чате, двойная вне чата|Short in this chat, double outside it|Corta en el chat y doble fuera|Kurz im Chat, doppelt außerhalb|Courte dans la discussion, double ailleurs|Sohbette kısa, diğer durumlarda çift
+Проверить сигнал|Test alert|Probar aviso|Ton testen|Tester le son|Uyarıyı dene
+Выбрать время|Choose time|Elegir hora|Uhrzeit wählen|Choisir une heure|Saat seç
+Поиск в переписке|Search this chat|Buscar en el chat|Chat durchsuchen|Rechercher dans la discussion|Sohbette ara
+Поиск сообщения|Find a message|Buscar mensaje|Nachricht suchen|Rechercher un message|Mesaj ara
+Текст сообщения или подпись|Message or caption|Mensaje o pie de foto|Nachricht oder Bildtext|Message ou légende|Mesaj veya açıklama
+Добавить подпись…|Add a caption…|Añadir un pie de foto…|Bildtext hinzufügen…|Ajouter une légende…|Açıklama ekle…
+Скрыть фото и подпись|Hide photo and caption|Ocultar foto y texto|Foto und Bildtext verbergen|Masquer la photo et la légende|Fotoğrafı ve açıklamayı gizle
+Показать сообщение|Reveal message|Mostrar mensaje|Nachricht anzeigen|Afficher le message|Mesajı göster
+Отправка|Send options|Opciones de envío|Sendeoptionen|Options d’envoi|Gönderim seçenekleri
+Скрыть и отправить|Send with blur|Enviar oculto|Verdeckt senden|Masquer et envoyer|Gizleyerek gönder
+Отправить позже|Send later|Enviar más tarde|Später senden|Envoyer plus tard|Daha sonra gönder
+Отправить сейчас|Send now|Enviar ahora|Jetzt senden|Envoyer maintenant|Şimdi gönder
+Дата и время на устройстве|Local date and time|Fecha y hora local|Ortszeit und Datum|Date et heure locales|Yerel tarih ve saat
+Скрыть под размытием|Hide with blur|Ocultar con desenfoque|Unscharf anzeigen|Masquer avec un flou|Bulanıklaştır
+Сообщение отправится, даже если закрыть NEX.|Your message will be sent even if you close NEX.|El mensaje se enviará aunque cierres NEX.|Die Nachricht wird auch bei geschlossenem NEX gesendet.|Le message partira même si vous fermez NEX.|NEX kapalıyken de mesaj gönderilir.
+Запланировать|Schedule|Programar|Planen|Programmer|Planla
+Отложенные|Scheduled messages|Mensajes programados|Geplante Nachrichten|Messages programmés|Planlanan mesajlar
+Отменить отправку|Cancel send|Cancelar envío|Versand abbrechen|Annuler l’envoi|Gönderimi iptal et
+Обои профиля|Profile cover|Fondo de perfil|Profilbildhintergrund|Couverture du profil|Profil kapağı
+Убрать|Remove|Quitar|Entfernen|Retirer|Kaldır
+Ваша переписка|Shared in this chat|Contenido compartido|Geteilte Inhalte|Contenu partagé|Paylaşılanlar
+Фото|Photos|Fotos|Fotos|Photos|Fotoğraflar
+Голосовые|Voice notes|Audios|Sprachnachrichten|Vocaux|Sesliler
+Кружки|Video notes|Videomensajes|Videonachrichten|Vidéos|Videolar
+Файлы|Files|Archivos|Dateien|Fichiers|Dosyalar
+Номера|Numbers|Números|Nummern|Numéros|Numaralar
+Участники|Members|Miembros|Mitglieder|Membres|Üyeler
+Здесь пока ничего нет|Nothing here yet|Todavía no hay nada|Noch nichts vorhanden|Rien pour le moment|Henüz bir şey yok
+Имя или @ID|Name or @ID|Nombre o @ID|Name oder @ID|Nom ou @ID|İsim veya @ID
+Моя история|My story|Mi historia|Meine Story|Ma story|Hikâyem
+Добавить историю|Add story|Añadir historia|Story hinzufügen|Ajouter une story|Hikâye ekle
+Фото группы|Group photo|Foto de grupo|Gruppenfoto|Photo du groupe|Grup fotoğrafı
+Фото канала|Channel photo|Foto del canal|Kanalbild|Photo de la chaîne|Kanal fotoğrafı
+Вкл. звук|Unmute|Activar|Ton ein|Activer|Sesi aç
+Выкл. звук|Mute|Silenciar|Stumm|Muet|Sessiz
+Поиск|Search|Buscar|Suche|Rechercher|Ara
+Покинуть|Leave|Salir|Verlassen|Quitter|Ayrıl
+Админ|Admin|Admin|Admin|Admin|Yönetici
+Владелец|Owner|Propietario|Inhaber|Propriétaire|Sahip
+Удалить группу|Delete group|Eliminar grupo|Gruppe löschen|Supprimer le groupe|Grubu sil
+Удалить канал|Delete channel|Eliminar canal|Kanal löschen|Supprimer la chaîne|Kanalı sil
+Назначить администратором|Make admin|Nombrar admin|Zum Admin machen|Nommer admin|Yönetici yap
+Снять права администратора|Dismiss admin|Quitar permisos|Adminrechte entziehen|Retirer les droits|Yetkileri kaldır
+Убрать участника|Remove member|Quitar miembro|Mitglied entfernen|Retirer le membre|Üyeyi çıkar
+Добавить участников|Add members|Añadir miembros|Mitglieder hinzufügen|Ajouter des membres|Üye ekle
 Пауза|Pause|Pausa|Pause|Pause|Duraklat`;
 const dictionary=new Map(labels.split('\n').map(line=>{const parts=line.split('|');return [parts[0],parts]}));
 const ids=Object.keys(languages);
 export const t=value=>dictionary.get(value)?.[ids.indexOf(selected)]??value;
 
 // The app replaces its panels dynamically. Update only known UI labels in newly mounted controls.
-const surfaces=['button','label','legend','.modal-head h2','.gate-heading h1','.gate-copy','.auth-note','.form-field',
+const surfaces=['.pulse-dialog>header strong','.shared-title','.room-tools button span','.role-badge','#new-story','.story-person:first-child [data-author]>span:last-child','button','label','legend','.modal-head h2','.gate-heading h1','.gate-copy','.auth-note','.form-field',
  '.settings-name','.settings-item small','.settings-group h3','.switch-row strong','.switch-row small','.device-card small',
  '.profile-detail small','.profile-details small','.color-section strong','.official-caption','.profile-act span',
  '.preview-bubble','.appearance-card h3','.wallpaper-choice small','.modal-text','.setting-row span','.own-email',
@@ -265,7 +312,7 @@ const surfaces=['button','label','legend','.modal-head h2','.gate-heading h1','.
  '#cookies strong','#cookies p','#voice-tip','#float-hint','#private-note','#reply-bar b','#empty-search',
  '.channel-head small','.channel-intro p','.sidebar h1','.shell-head h1','#feed h3','.picker-title','[data-cmd] span'].join(',');
 const original=new WeakMap(),attrs=['aria-label','placeholder','title'];
-const exclude='#private-messages,#real-chats,#room-chats,#people-results,.settings-person,.settings-avatar,.profile-name,.profile-status,.pick-person,.search-result,.contact-card,.post,.feed-post,.menu-name,.story-view,.story-tile,.clip-meta,.nex-notice,#terms,.person-avatar,.profile-avatar,.qr-profile code,[data-dest],[data-member],textarea,style,svg,script';
+const exclude='.history-results,.history-detail,.shared-items a,.load-shared,.room-person .view-member,#outbox-list span,#private-messages,#real-chats,#room-chats,#people-results,.settings-person,.settings-avatar,.profile-name,.profile-status,.pick-person,.search-result,.contact-card,.post,.feed-post,.menu-name,.story-view,.story-tile,.clip-meta,.nex-notice,#terms,.person-avatar,.profile-avatar,.qr-profile code,[data-dest],[data-member],textarea,style,svg,script';
 function translate(node,attr=''){
  const val=attr?node.getAttribute(attr):node.data;
  if(!val)return;

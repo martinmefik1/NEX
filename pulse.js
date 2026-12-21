@@ -63,14 +63,25 @@ export function attachMenu(btn,fire,canHide=true){
  btn.onkeydown=e=>{if(e.key==='ArrowUp'||e.key==='F10'){e.preventDefault();menu()}}
 }
 export function keepLatest(box,contents){
- let following=true,raf;
+ let following=true,raf,position=0;
  const near=()=>box.scrollHeight-box.scrollTop-box.clientHeight<78;
- const snap=()=>{if(following&&!box.closest('[hidden]'))box.scrollTop=box.scrollHeight};
+ const snap=()=>{
+  if(!following||!box.clientHeight||box.closest('[hidden]'))return;
+  box.scrollTop=box.scrollHeight;position=box.scrollTop
+ };
  const settle=()=>{if(!following)return;cancelAnimationFrame(raf);raf=requestAnimationFrame(snap)};
  box.addEventListener('wheel',e=>{if(e.deltaY<0)following=false},{passive:true});
  box.addEventListener('touchmove',()=>{following=false},{passive:true});
- box.addEventListener('scroll',()=>{if(box.clientHeight)following=near()},{passive:true});
- const size=new ResizeObserver(settle);size.observe(box);size.observe(contents);
+ // Loading a large attachment can increase scrollHeight before the queued
+ // scroll event from snap(). Only moving up should leave the live edge.
+ box.addEventListener('scroll',()=>{
+  if(!box.clientHeight)return;
+  const next=box.scrollTop;
+  if(near())following=true;
+  else if(next<position-1)following=false;
+  position=next
+ },{passive:true});
+ const size=new ResizeObserver(snap);size.observe(box);size.observe(contents);
  contents.addEventListener('load',settle,true);
  return {end(){following=true;snap();settle()},pause(){following=false},settle}
 }

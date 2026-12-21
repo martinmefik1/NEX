@@ -1,5 +1,5 @@
 // Inference stays on this device. Remote requests are static engine/model downloads only.
-import {pipeline,env} from './vendor/asr.js?v=130';
+import {pipeline,env} from './vendor/asr.js?v=140';
 let engine;
 async function load(){
  env.allowLocalModels=false;env.useBrowserCache=true;

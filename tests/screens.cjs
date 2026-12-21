@@ -517,5 +517,5 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  assert(!errors.length);
  console.log('NEX UI smoke passed');
  await b.close();
- if(!testWebKit&&!process.env.LOCAL)require('child_process').execFileSync(process.execPath,['tests/calls.cjs'],{stdio:'inherit',timeout:85000})
+ if(!testWebKit&&!process.env.LOCAL)require('child_process').execFileSync(process.execPath,['tests/calls.cjs'],{stdio:'inherit',timeout:155000})
 })().catch(e=>{console.error(e);process.exit(1)});

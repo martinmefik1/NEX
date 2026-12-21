@@ -1,13 +1,13 @@
-import {nexFetch,backupMode,switchRoute,prepareConnection} from './network.js?v=130';
-import {calls} from './calls.js?v=130';
-import {flow,extraPanel,applyFlow,roundPlayer,addTranscript,shutdownMedia,endSpeech,renewMotion} from './flow.js?v=130';
-import {attachMenu,highlighted,keepLatest,line,lightbox,mobileViewport,popup} from './pulse.js?v=130';
-import {locale,t as ui} from './languages.js?v=130';
-import {sym,selectMedia,closePicker,forgetMedia,hint,lens,deviceInfo,recorderOptions} from './capture.js?v=130';
-import {packs,poses,stickerLabel,stickerArt,renderSticker,isSticker} from './stickers.js?v=130';
-import {badge} from './identity.js?v=130';
-import {posts,replacePosts} from './news.js?v=130';
-import {notificationPrefs,saveNotificationPrefs,notice,incoming,playTone,activeSubscription,pushSupported,enablePush,disablePush,syncPushPrefs,randomHex,qrImage} from './extras.js?v=130';
+import {nexFetch,backupMode,switchRoute,prepareConnection} from './network.js?v=140';
+import {calls} from './calls.js?v=140';
+import {flow,extraPanel,applyFlow,roundPlayer,addTranscript,shutdownMedia,endSpeech,renewMotion} from './flow.js?v=140';
+import {attachMenu,highlighted,keepLatest,line,lightbox,mobileViewport,popup} from './pulse.js?v=140';
+import {locale,t as ui} from './languages.js?v=140';
+import {sym,selectMedia,closePicker,forgetMedia,hint,lens,deviceInfo,recorderOptions} from './capture.js?v=140';
+import {packs,poses,stickerLabel,stickerArt,renderSticker,isSticker} from './stickers.js?v=140';
+import {badge} from './identity.js?v=140';
+import {posts,replacePosts} from './news.js?v=140';
+import {notificationPrefs,saveNotificationPrefs,notice,incoming,playTone,activeSubscription,pushSupported,enablePush,disablePush,syncPushPrefs,randomHex,qrImage} from './extras.js?v=140';
 
 const $=s=>document.querySelector(s), root=$('#app'), gate=$('#gate'), dialog=$('#account-dialog');
 const URL_BASE='https://gngipfezkloewlwmpqer.supabase.co', KEY='sb_publishable_1PG7y_l63ZoGZD56wIkd7g_63V-E0uJ';
@@ -314,7 +314,7 @@ async function profileQR(p){
  modal('QR-код профиля','<div class="qr-profile"><div class="shine"></div></div><button class="form-alt" data-social="return">В профиль</button>');
  const slot=$('.qr-profile');
  try{
-  const lib=await import('./vendor/qr.js?v=130');
+  const lib=await import('./vendor/qr.js?v=140');
   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
   await (lib.default||lib).toCanvas(canvas,profileLink(p),{width:1024,margin:5,errorCorrectionLevel:'H',color:{dark:'#142144',light:'#ffffff'}});
   const photo=new Image();photo.src=safeAvatar(p)||'./icons/icon.svg';
@@ -721,7 +721,7 @@ document.addEventListener('visibilitychange',()=>{pulse();if(document.hidden)sig
 let historyLimit=100;
 function leaveThread(){
  historyLimit=100;queueSeq++;
- document.querySelectorAll('.pulse-dialog').forEach(d=>d.close());
+ document.querySelectorAll('.pulse-dialog:not(.in-call)').forEach(d=>d.close());
  shutdownMedia();$('#start-call').hidden=true;if($('#outbox-list'))$('#outbox-list').closest('dialog').close();$('#pending-send').hidden=true;$('#pending-send').onclick=null;$('#pending-send').replaceChildren();
  if(picking){closePicker();picking=null}
  pin=null;reactions=[];setReply(null);mediaObserver?.disconnect();
@@ -1197,7 +1197,7 @@ async function scanQR(){
   const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
   if(run!==scannerRun||!dialog.open){stream.getTracks().forEach(t=>t.stop());return}
   scannerStream=stream;const video=$('#scanner-video');video.srcObject=stream;await video.play();
-  const jsQR=(await import('./vendor/scan.js?v=130')).default;
+  const jsQR=(await import('./vendor/scan.js?v=140')).default;
   if(run!==scannerRun)return;
   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});let last=0;
   const tick=t=>{if(run!==scannerRun||!dialog.open)return;if(t-last>150&&video.readyState>=2&&video.videoWidth){last=t;const scale=Math.min(1,640/video.videoWidth);canvas.width=Math.floor(video.videoWidth*scale);canvas.height=Math.floor(video.videoHeight*scale);ctx.drawImage(video,0,0,canvas.width,canvas.height);const frame=ctx.getImageData(0,0,canvas.width,canvas.height);const qr=jsQR(frame.data,frame.width,frame.height,{inversionAttempts:'dontInvert'});if(qr&&parsePair(qr.data)){
@@ -1293,7 +1293,7 @@ function officialEditor(id=null){
  if(!canPublish())return;
  const post=id?posts.find(p=>p.id===String(id)):null;
  if(id&&!post)return;
- modal(post?'Редактировать публикацию':'Новая публикация','<div class="official-publish-as"><img src="./icons/icon.svg?v=130" alt=""><span><strong>NEX '+badge('Официальный канал NEX')+'</strong><small>Публикация от имени канала</small></span></div><form id="nex-official-post">'+(post?'<input type="hidden" name="record_id" value="'+esc(post.id)+'">':'')+'<label class="form-field">Заголовок <small>необязательно</small><input type="text" name="title" maxlength="120" placeholder="Например, обновление NEX" value="'+esc(post?.title||'')+'"></label><button type="button" class="pick-cover" data-photo-for="official">'+sym('image')+' Добавить фото</button><div class="album-preview"></div><label class="form-field">Текст публикации<textarea name="body" rows="6" maxlength="8000" placeholder="Расскажите о новостях…">'+esc(post?.body||'')+'</textarea></label><p class="auth-note">Запись увидят все зарегистрированные пользователи мессенджера.</p>'+submit(post?'Сохранить изменения':'Опубликовать')+'</form>'+alt('close','Отмена'));
+ modal(post?'Редактировать публикацию':'Новая публикация','<div class="official-publish-as"><img src="./icons/icon.svg?v=140" alt=""><span><strong>NEX '+badge('Официальный канал NEX')+'</strong><small>Публикация от имени канала</small></span></div><form id="nex-official-post">'+(post?'<input type="hidden" name="record_id" value="'+esc(post.id)+'">':'')+'<label class="form-field">Заголовок <small>необязательно</small><input type="text" name="title" maxlength="120" placeholder="Например, обновление NEX" value="'+esc(post?.title||'')+'"></label><button type="button" class="pick-cover" data-photo-for="official">'+sym('image')+' Добавить фото</button><div class="album-preview"></div><label class="form-field">Текст публикации<textarea name="body" rows="6" maxlength="8000" placeholder="Расскажите о новостях…">'+esc(post?.body||'')+'</textarea></label><p class="auth-note">Запись увидят все зарегистрированные пользователи мессенджера.</p>'+submit(post?'Сохранить изменения':'Опубликовать')+'</form>'+alt('close','Отмена'));
  albumEditor(post)
 }
 function officialDelete(id){
@@ -1717,11 +1717,11 @@ async function syncSession(session){
   calls.start(sb,id,async caller=>{
    const known=chats.find(x=>x.person.id===caller);
    return known?.person||(await sb.from('nex_profiles').select('id,display_name,avatar_url').eq('id',caller).maybeSingle()).data
-  });
+  },()=>chats.map(x=>x.person));
   pulse();
   channel=sb.channel('nex-'+id+'-'+g)
     .on('postgres_changes',{event:'*',schema:'public',table:'nex_folders'},()=>{if(g===generation)loadFolders()})
-    .on('postgres_changes',{event:'*',schema:'public',table:'nex_calls'},p=>{if(g===generation)calls.receive(p.new)})
+    .on('postgres_changes',{event:'*',schema:'public',table:'nex_call_events',filter:'actor=eq.'+id},p=>{if(g===generation)calls.receive(p.new)})
     .on('postgres_changes',{event:'*',schema:'public',table:'nex_reactions'},()=>{if(g===generation)fetchMarks()})
     .on('postgres_changes',{event:'*',schema:'public',table:'nex_thread_prefs'},async()=>{if(g!==generation)return;await loadPrefs();if(thread())loadThread()})
     .on('postgres_changes',{event:'*',schema:'public',table:'nex_activity'},p=>{if(g===generation&&p.new?.actor)showAction(p.new)})
@@ -1755,7 +1755,7 @@ async function boot(){
  try{
   prepareConnection(KEY);
   if(!hasSessionHint()&&!location.hash&&!location.search.includes('code='))welcome();
-  const {createClient}=await import('./vendor/supabase-js.js?v=130');
+  const {createClient}=await import('./vendor/supabase-js.js?v=140');
   sb=createClient(URL_BASE,KEY,{global:{fetch:nexFetch},auth:{storageKey:'sb-gngipfezkloewlwmpqer-auth-token',storage:window.localStorage,flowType:'pkce',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
   sb.auth.onAuthStateChange((event,session)=>{
    if(event==='PASSWORD_RECOVERY'){recovering=true;setTimeout(()=>syncSession(session),0);return}

@@ -37,8 +37,8 @@ button:focus:not(:focus-visible),.modal-head button:focus:not(:focus-visible){ou
 .thumb b{position:absolute;bottom:7px;left:8px;color:white;text-shadow:0 1px 3px #0006}
 .media-picker[data-mode=menu] p{font-size:13px;line-height:1.4;text-align:center;margin:14px 20px}
 .media-dock{display:flex;align-items:center;justify-content:space-around;gap:4px;border-radius:30px;background:var(--surface);margin:0 14px;padding:5px;border:1px solid var(--line)}
-.media-dock button{flex:1;display:grid;place-items:center;gap:4px;padding:8px 3px;border-radius:24px;font-size:12px;font-weight:600;color:var(--text)}
-.media-dock button:first-child{background:var(--panel);color:var(--accent);box-shadow:0 2px 6px #0001}
+.media-dock :is(button,label){flex:1;display:grid;place-items:center;gap:4px;padding:8px 3px;border-radius:24px;font-size:12px;font-weight:600;color:var(--text)}
+.media-dock :is(button,label):first-child{background:var(--panel);color:var(--accent);box-shadow:0 2px 6px #0001}
 .media-picker .media-preview.framing{position:relative;touch-action:none;cursor:grab;width:min(100%,calc(47dvh * var(--ratio)));margin:auto;aspect-ratio:var(--ratio);isolation:isolate}
 .media-picker .framing img{position:absolute;top:50%;left:50%;max-width:none;max-height:none;object-fit:fill;border-radius:0;pointer-events:none;user-select:none;-webkit-touch-callout:none}
 .media-picker .framing:after{content:'';position:absolute;inset:0;pointer-events:none;border:1px solid #fff9;border-radius:inherit;background:linear-gradient(90deg,transparent 33%,#fff5 33.25%,transparent 33.5%,transparent 66.5%,#fff5 66.75%,transparent 67%),linear-gradient(transparent 33%,#fff5 33.25%,transparent 33.5%,transparent 66.5%,#fff5 66.75%,transparent 67%)}
@@ -145,3 +145,54 @@ dialog.pulse-dialog.in-call{isolation:isolate;width:min(455px,100%);height:min(7
 @keyframes waiting-media{to{transform:rotate(360deg)}}
 .shared-items .tab-round .transcribe,.shared-panel .tab-round .shared-player .transcribe{height:auto}
 .shared-items .wave-info .wave-line input{height:100%;padding:0;min-height:0}
+/* Native media input. Stable bounds for Safari and VoiceOver. */
+.media-picker .device-picker{position:relative;cursor:pointer;isolation:isolate;overflow:hidden}
+.media-picker .device-picker input[type=file]{opacity:0;display:block;position:absolute;inset:0;z-index:3;cursor:pointer;width:100%;height:100%;margin:0;padding:0;max-width:none;appearance:none;font-size:16px}
+.device-picker:focus-within{box-shadow:inset 0 0 0 2px var(--accent)}
+dialog.pulse-dialog.dial-card{border:1px solid var(--line);border-radius:34px;background:radial-gradient(ellipse at 50% 0%,var(--accent-soft),transparent 74%),var(--panel);padding:19px;width:min(380px,calc(100% - 24px));margin:auto;box-shadow:0 22px 80px #09082638}
+.dial-card>header{margin:0;font-size:17px}
+.dial-person{display:grid;justify-items:center;gap:4px;padding:2px 6px 23px;text-align:center;overflow-wrap:anywhere}
+.dial-person>i,.call-sheet .routes i,.call-tile>i{background:linear-gradient(145deg,#a39cff,#6252db);color:#fff;font-style:normal;display:grid;place-items:center;overflow:hidden;border-radius:50%}
+.dial-person>i{width:85px;height:85px;font-size:33px;font-weight:650;margin-bottom:12px;box-shadow:0 0 0 4px var(--panel),0 0 0 6px var(--accent-soft)}
+.dial-person img,.call-sheet img{width:100%;height:100%;object-fit:cover}
+.dial-person strong{font-size:23px;max-width:100%}
+.dial-person small{color:var(--muted);font-size:15px}
+.dial-modes{display:flex;gap:10px}
+.dial-modes button{min-width:0;flex:1;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:26px;display:grid;place-items:center;gap:11px;font-size:14px;font-weight:600;padding:16px 3px}
+.dial-modes i{background:linear-gradient(145deg,#38ccac,#008c7d);color:white;display:grid;place-items:center;border-radius:50%;width:48px;height:48px;box-shadow:0 6px 16px #00947726}
+.dial-modes button+button i{background:linear-gradient(145deg,#908bff,#5a48dd);box-shadow:0 6px 16px #786adb2b}
+.dial-modes svg{width:24px;height:24px}
+@media(max-width:600px){dialog.pulse-dialog.dial-card{margin:auto auto calc(12px + env(safe-area-inset-bottom))}}
+.in-call .participants{position:absolute;inset:0;display:grid;grid-template-columns:1fr;grid-auto-rows:minmax(0,1fr);z-index:-1}
+.in-call .call-tile{min-width:0;min-height:0;position:relative;overflow:hidden;display:grid;place-items:center}
+.call-tile i,.call-tile>span{display:none}
+.call-tile canvas,.call-area .call-tile .far{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0}
+.in-call .call-tile .far{opacity:0}
+.in-call .call-tile[data-live=true] .far{opacity:1}
+.in-call.conference .participants{inset:calc(86px + env(safe-area-inset-top)) 10px calc(120px + env(safe-area-inset-bottom));gap:7px}
+.in-call.conference .call-tile{background:#161b39aa;border-radius:24px}
+.in-call.conference[data-count="3"] .participants{grid-template-columns:1fr 1fr}
+.in-call.conference[data-count="3"] .call-tile:first-child{grid-column:span 2}
+.in-call.conference .call-tile>span{display:block;position:absolute;bottom:10px;left:10px;font-size:13px;border-radius:20px;padding:6px 10px;color:white;background:#0f112e90;max-width:90%;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.in-call.conference .call-tile>i{display:grid;width:84px;aspect-ratio:1;font-size:30px}
+.in-call.conference .call-line{position:absolute;top:calc(18px + env(safe-area-inset-top));padding:0 12px;margin:0;gap:3px}
+.in-call.conference .call-line>span{display:none}
+.in-call.conference .call-line strong{font-size:17px}
+.in-call.conference .near{width:72px;top:calc(95px + env(safe-area-inset-top))}
+.in-call .call-controls button{min-width:0;flex:1;font-size:clamp(9px,2.4vw,12px);white-space:nowrap;letter-spacing:-.25px}
+.in-call .call-controls i{width:clamp(40px,12.5vw,56px);height:auto;aspect-ratio:1}
+.in-call .call-controls{gap:0}
+.in-call .call-controls button:disabled{opacity:.42}
+.in-call .call-msg{position:absolute;top:calc(86px + env(safe-area-inset-top));background:#0b0e1ad9;border-radius:18px;padding:9px 14px;max-width:94%;font-size:14px;z-index:4}
+.in-call .call-sheet{position:absolute;z-index:3;bottom:calc(10px + env(safe-area-inset-bottom));width:calc(100% - 20px);padding:20px;border:1px solid #fff3;border-radius:28px;background:#1a2038ed;backdrop-filter:blur(24px);color:white;max-height:78dvh;overflow:auto;box-shadow:0 0 0 100vmax #050a1944}
+.call-sheet header,.call-sheet .routes button,.call-sheet .system-route{display:flex;align-items:center;gap:10px}
+.call-sheet header{justify-content:space-between;font-size:19px;margin-bottom:14px}
+.call-sheet svg{width:22px;height:22px;flex-shrink:0}
+.in-call .call-sheet button,.call-sheet input,.call-sheet .system-route{background:#ffffff14;color:white;border:0;border-radius:18px;padding:12px}
+.in-call .call-sheet header button{border-radius:50%;padding:8px;display:grid}
+.call-sheet input{width:100%;font-size:16px}
+.call-sheet .routes{display:grid;gap:7px;margin:10px auto}
+.call-sheet .routes i{height:36px;width:36px}
+.call-sheet .routes span{text-align:left;flex:1;overflow-wrap:anywhere}
+.call-sheet p{font-size:13px;color:#c5ccdf;line-height:1.55;margin:10px 0 0}
+@media(max-height:500px){.in-call.conference .participants{inset:58px 8px 76px;grid-template-columns:1fr 1fr}.in-call .near{top:auto;bottom:90px}.in-call .call-controls i{width:37px}.in-call.conference .call-line{top:6px}}

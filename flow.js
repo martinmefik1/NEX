@@ -1,4 +1,4 @@
-import {line} from './pulse.js?v=130';
+import {line} from './pulse.js?v=140';
 const key='nex.flow.1';
 export const flow={auto:true,calls:true,compact:false,previews:true,motion:true,stories:true,sounds:true,enter:true,detail:false,volume:62};
 try{
@@ -123,7 +123,7 @@ export function addTranscript(slot,media,m){
   const failed=()=>{if(job!==id)return;worker?.terminate();worker=null;finish('Не удалось распознать речь. Проверьте соединение и свободную память, затем повторите.')};
   try{
    const audio=await audioSlice(media.src);if(job!==id)return;
-   worker??=new Worker(new URL('./speech.js?v=130',import.meta.url),{type:'module'});
+   worker??=new Worker(new URL('./speech.js?v=140',import.meta.url),{type:'module'});
    worker.onerror=failed;guard=setTimeout(failed,300000);
    worker.onmessage=({data})=>{
     if(job!==id)return;

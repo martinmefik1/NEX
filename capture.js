@@ -1,4 +1,4 @@
-import {attachMenu} from './pulse.js?v=130';
+import {attachMenu} from './pulse.js?v=140';
 // Every permission starts with a deliberate tap. The native picker hands over selected files only.
 const paths={
  image:'M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2M3 16l5-5 5 5 3-3 5 5M17 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0',
@@ -142,7 +142,9 @@ export function selectMedia(kind,done){
  };
  const close=()=>{if(disconnected)return;disconnected=true;reset();dlg.close();dlg.remove();activeSelection=null};
  activeSelection=close;dlg.oncancel=e=>{e.preventDefault();close()};
- dlg.onclick=e=>{if(e.target===dlg)close()};
+ let outside=false;
+ dlg.onpointerdown=e=>{outside=e.target===dlg&&e.clientY<dlg.getBoundingClientRect().top};
+ dlg.onclick=e=>{if(outside&&e.target===dlg&&e.clientY<dlg.getBoundingClientRect().top)close();outside=false};
  const head=title=>'<div class="picker-head"><strong>'+title+'</strong><button type="button" class="picker-close" aria-label="Закрыть">'+sym('close')+'</button></div>';
  function screen(html,mode='menu'){
   reset();dlg.dataset.mode=mode;dlg.innerHTML='<section>'+html+'</section>';dlg.querySelector('.picker-close').onclick=close
@@ -229,23 +231,27 @@ export function selectMedia(kind,done){
   const list=recent.filter(f=>kind==='story'||f.type.startsWith('image/'));
   screen(head('Недавние')+'<div class="recent-grid"><button type="button" class="tile add-media">'+sym('image')+'<span>Выбрать '+(kind==='story'?'медиа':'фото')+'</span></button><button type="button" class="tile snap-media">'+sym('camera')+'Снять</button></div><p>'+(list.length?'Фото и видео, выбранные в этом сеансе.':'В «Галерее» выберите фото'+(kind==='story'?' или видео':'')+'. Здесь появятся только выбранные вами файлы.')+'</p><div class="media-dock">'+entries.map(([key,title])=>'<button type="button" data-pick="'+key+'">'+sym(key)+title+'</button>').join('')+'</div>');
   const grid=dlg.querySelector('.recent-grid');
-  function choose(action){
-   if(action==='camera'||action==='video'){shoot(action==='video');return}
-   const input=document.createElement('input');input.type='file';input.hidden=true;
+  function choose(button,action){
+   if(action==='camera'||action==='video'){button.onclick=()=>shoot(action==='video');return}
+   // The file control receives the physical tap. WebKit anchors its popover to this persistent element.
+   const label=document.createElement('label');
+   label.className=button.className+' device-picker';if(button.dataset.pick)label.dataset.pick=action;
+   label.innerHTML=button.innerHTML;button.replaceWith(label);
+   const input=document.createElement('input');input.type='file';input.setAttribute('aria-label',label.textContent);
    if(action==='image'){input.accept=kind==='story'?'image/*,video/mp4,video/webm,video/quicktime':'image/*';input.multiple=true}
-   dlg.querySelector('section').append(input);
+   label.append(input);
    input.onchange=()=>{
-    const files=[...input.files];if(!files.length||!grid.isConnected)return;
+    const files=[...input.files];input.value='';if(!files.length||!grid.isConnected)return;
     if(action==='file'){confirm(files[0],action);return}
     if(files.some(f=>!f.size||f.size>52428800||(!f.type.startsWith('image/')&&!(kind==='story'&&['video/webm','video/quicktime','video/mp4'].includes(f.type))))){hint('Выберите фото или поддерживаемое видео до 50 МБ');return}
     remember(files);
     if(files.length===1)confirm(files[0],files[0].type.startsWith('video/')?'video':'image');
     else {menu();hint('Выберите один кадр для отправки')}
    };
-   input.click()
+   input.addEventListener('cancel',()=>{input.value=''})
   }
-  for(const button of dlg.querySelectorAll('[data-pick]'))button.onclick=()=>choose(button.dataset.pick);
-  grid.firstElementChild.onclick=()=>choose('image');grid.lastElementChild.onclick=()=>shoot(false);
+  for(const button of dlg.querySelectorAll('[data-pick]'))choose(button,button.dataset.pick);
+  choose(grid.firstElementChild,'image');grid.lastElementChild.onclick=()=>shoot(false);
   for(const file of list){
    const video=file.type.startsWith('video/'),url=URL.createObjectURL(file);tiles.push(url);
    const b=document.createElement('button');b.type='button';b.className='tile thumb';b.ariaLabel=file.name;

@@ -5,62 +5,132 @@ const path=require('path');
  let f=decodeURI(req.url.split('?')[0]);if(f==='/favicon.ico'){res.writeHead(204);return res.end()}
  res.setHeader('content-type','text/javascript');
  if(f==='/'){res.setHeader('content-type','text/html');return res.end('<!doctype html><meta charset=utf-8><title>NEX</title><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/pulse.css"><link rel="stylesheet" href="/flow.css"><body></body>')}
- const file='.'+f;if(!/^\/[a-z]+\.(js|css)$/.test(f)||!fs.existsSync(file)){res.writeHead(404);return res.end()}
+ const file='.'+f;if(!/^\/(?:[a-z]+\.(js|css)|vendor\/supabase-js\.js)$/.test(f)||!fs.existsSync(file)){res.writeHead(404);return res.end()}
  if(f.endsWith('.css'))res.setHeader('content-type','text/css');fs.createReadStream(file).pipe(res)
  });await new Promise(r=>srv.listen(0,'127.0.0.1',r));
- const b=await chromium.launch({channel:'chrome',args:['--no-sandbox','--allow-loopback-in-peer-connection','--disable-dev-shm-usage','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--autoplay-policy=no-user-gesture-required']});
- let sessions={},rows={};
- for(const id of ['a','b']){
-  const p=sessions[id]=await b.newPage({viewport:{width:393,height:840}});
-  p.on('pageerror',e=>console.log('Page error',e.message));
-  p.on('console',m=>{console.log(m.text().slice(-240))});
-  await p.exposeFunction('exchange',async(id,req)=>{
-   if(req.act==='select')return {data:rows[req.id]||null};
-   console.log('peers',id,req.act);const row=rows[req.id]=Object.assign(rows[req.id]||{caller:id,state:'ringing',expires_at:new Date(Date.now()+45000).toISOString()},req.data);
-   const other=sessions[id==='a'?'b':'a'];setTimeout(()=>other.evaluate(row=>window.calls.receive(row),row).catch(()=>{}),60);return {data:row}
-  });
-  await p.addInitScript(()=>{
-   const Native=window.RTCPeerConnection;
-   window.RTCPeerConnection=class extends Native{
-    constructor(opts){super(opts);window.connection=this}
+ const b=await chromium.launch({...(process.env.LOCAL?{executablePath:'/tmp/chromium'}:{channel:'chrome'}),args:['--no-sandbox','--allow-loopback-in-peer-connection','--disable-dev-shm-usage','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--autoplay-policy=no-user-gesture-required']});
+ const live=process.env.NEX_FIXTURE&&JSON.parse(fs.readFileSync(process.env.NEX_FIXTURE,'utf8'));
+ const people=[{id:'a',display_name:'София',username:'sofia'},{id:'b',display_name:'Никита',username:'nikita'},{id:'c',display_name:'Михаил',username:'mihail'}];
+ const sessions={},errors=[];let room;
+ const snapshot=id=>room?{room:room.id,rev:room.rev,video:room.video,people:room.people,links:room.links.filter(l=>id===l.a||id===l.b).map(l=>({...l,ice:id===l.a?l.ib:l.ia}))}:null;
+ function rpc(id,{op,rid,other_id:peer,packet}){
+  if(op==='start')room={id:rid,people:[{id,name:people.find(p=>p.id===id).display_name,state:'joined'}],links:[],rev:0,video:packet.video};
+  const person=room?.people.find(p=>p.id===id);
+  if(op==='incoming'||op==='read'){
+   if(!person)return op==='incoming'?null:{end:'ended'};
+   return person.state==='ringing'?{ring:true,inviter:'a',video:room.video,room:room.id,rev:room.rev,remaining:48000}:snapshot(id)
+  }
+  if(op==='start'||op==='invite')room.people.push({id:peer,name:people.find(p=>p.id===peer).display_name,state:'ringing'});
+  else if(op==='accept'){
+   for(const p of room.people.filter(p=>p.state==='joined')){
+    const [a,b]=[p.id,id].sort();room.links.push({id:a+b,a,b,ia:[],ib:[],key:require('crypto').randomBytes(32).toString('base64')})
    }
+   person.state='joined'
+  }else if(op==='leave'){
+   room.people=room.people.filter(x=>x.id!==id);room.links=room.links.filter(x=>x.a!==id&&x.b!==id);
+   if(room.people.length<2)room.people=[]
+  }else{
+   const l=room.links.find(l=>[l.a,l.b].includes(id)&&[l.a,l.b].includes(peer));
+   if(!l)return null;
+   if(op==='ice')l[l.a===id?'ia':'ib'].push(...packet);
+   else if(op==='relay')l.via=true;else l[op]=packet.sdp
+  }
+  room.rev++;
+  setTimeout(()=>Object.values(sessions).forEach(p=>p.evaluate(()=>window.calls?.receive()).catch(()=>{})),55);return snapshot(id)
+ }
+ function shot(key,page){return page.screenshot({path:'screenshots/'+key+'.jpg',type:'jpeg',quality:81}).then(img=>{
+  for(let i=0;i<img.length;i+=2400)console.log('NEXSHOT-'+key+' '+img.subarray(i,i+2400).toString('base64'))
+ })}
+ for(const id of live?['a','b']:['a','b','c']){
+  const p=sessions[id]=await b.newPage({viewport:{width:393,height:840}});
+  if(live)p.on('requestfailed',r=>console.log('Network status',r.failure()?.errorText));
+  p.on('pageerror',err=>{errors.push(err.name);console.log('Page error',err.name,err.message.slice(0,84))});
+  if(process.env.LOCAL){
+   p.on('console',m=>{if(m.text().startsWith('StatusQA'))console.log(id,m.text().slice(0,155))});
+   await p.addInitScript(()=>new MutationObserver(entries=>{for(const r of entries)if(r.target.matches?.('.call-line small,#float-hint'))console.log('StatusQA',r.target.textContent)}).observe(document,{subtree:true,childList:true}))
+  }
+  await p.exposeFunction('exchange',req=>({data:rpc(id,req)}));
+  await p.exposeFunction('broadcast',async(topic,msg)=>{
+   for(const [name,target] of Object.entries(sessions))if(name!==id)await target.evaluate(({topic,msg})=>window.events?.[topic]?.(msg),{topic,msg}).catch(()=>{});
+   return 'ok'
   });
   await p.goto('http://127.0.0.1:'+srv.address().port+'/');
-  await p.evaluate(async id=>{
-   const {calls}=await import('./calls.js');window.calls=calls;
-   const client={from(){
-    let req={act:'select'};return {insert(x){return exchange(id,{act:'insert',data:x,id:x.id})},update(x){req.act='update';req.data=x;return this},eq(k,v){if(k==='id')req.id=v;return this},select(){return this},gt(){return this},limit(){return this},maybeSingle(){return exchange(id,req)},single(){return exchange(id,req)},then(r){exchange(id,req).then(r)}}
-   }};
-   calls.start(client,id,async()=>({display_name:'Никита'}));
-  },id)
- }
- const {a,b:other}=sessions;
- if(!process.env.ASRONLY){
-  for(const video of [true,false]){
-   await a.evaluate(video=>calls.dial({id:'b',display_name:'Алиса'},video),video);
-   await other.waitForSelector('.answer-call',{timeout:14000});
-   if(video){
-    const img=await other.screenshot({type:'jpeg',quality:81});
-    for(let i=0;i<img.length;i+=2400)console.log('NEXSHOT-ringing '+img.subarray(i,i+2400).toString('base64'))
+  await p.evaluate(async ({id,people,fixture,force})=>{
+   const Native=window.RTCPeerConnection;window.connections=[];
+   window.RTCPeerConnection=class extends Native{
+    constructor(opts){if(window.forced)throw Error('UDP unavailable');super(opts);connections.push(this)}
+   };
+   window.forced=force;
+   const {calls}=await import('./calls.js');window.calls=calls;window.events={};
+   if(fixture){
+    const {createClient}=await import('./vendor/supabase-js.js');
+    const config=(await (await fetch('/messenger.js')).text());
+    const client=createClient(config.match(/URL_BASE='([^']+)'/)[1],config.match(/KEY='([^']+)'/)[1],{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+    const {error}=await client.auth.setSession(fixture.me);if(error)throw Error('fixture login '+error.name+' '+error.status);
+    await client.realtime.setAuth(fixture.me.access_token);
+    client.channel('nex-qa-'+fixture.me.user.id).on('postgres_changes',{event:'*',schema:'public',table:'nex_call_events',filter:'actor=eq.'+fixture.me.user.id},()=>calls.receive()).subscribe();
+    calls.start(client,fixture.me.user.id,async()=>people[0]);window.target=fixture.other
+   }else{
+    const client={rpc:(op,p)=>exchange(p),channel(topic){return {on(k,opt,fn){events[topic]=fn;return this},subscribe(fn){fn('SUBSCRIBED')},send:msg=>broadcast(topic,msg),topic}},removeChannel:async c=>{delete events[c.topic]}};
+    calls.start(client,id,async key=>people.find(p=>p.id===key),()=>people);window.target=people[1]
    }
-   await other.click('.answer-call');
-   for(const p of [a,other]){
-    await p.waitForFunction(async(video)=>{
-     if(!window.connection||connection.connectionState!=='connected')return false;
-     const stats=Array.from((await connection.getStats()).values()).filter(x=>x.type==='inbound-rtp'&&x.bytesReceived>0);
-     if(!stats.some(x=>x.kind==='audio')||video&&!stats.some(x=>x.kind==='video'&&x.framesDecoded>0))return false;
-     const el=document.querySelector('.far');return el&&!el.paused&&el.currentTime>.2&&(!video||el.videoWidth>0)&&el.srcObject.getAudioTracks()[0]?.readyState==='live'},video,{timeout:23000}).catch(async e=>{
-     console.log('Media state',await p.evaluate(()=>[window.connection?.connectionState,document.querySelector('.call-line small')?.textContent,document.querySelector('.far')?.currentTime,document.querySelector('.far')?.paused,document.querySelector('.far')?.srcObject?.getTracks().map(t=>[t.kind,t.readyState,t.muted])]));
-     throw e
-    });
-    if(video&&p===a){
-     const img=await p.screenshot({path:'screenshots/call.jpg',type:'jpeg',quality:81});
-     for(let i=0;i<img.length;i+=2400)console.log('NEXSHOT-call '+img.subarray(i,i+2400).toString('base64'))
+  },{id,people,fixture:live?{me:live[id==='a'?0:1],other:{...people[1],id:live[id==='a'?1:0].user.id}}:null,force:!!live||!!process.env.RELAY});
+ }
+ const {a,b:other,c}=sessions;
+ const stats=async(p,count,video,via=false)=>{
+  try{
+   const limit=Date.now()+(live?55000:19000);
+   while(Date.now()<limit){
+   const ok=await p.evaluate(async ({count,video,via})=>{
+    if(!document.querySelector('.in-call')||document.querySelectorAll('.call-tile[data-live="true"]').length!==count)return false;
+    const elements=Array.from(document.querySelectorAll('.far'));
+    if(!elements.every(el=>!el.paused&&el.currentTime>.28&&el.srcObject?.getAudioTracks()[0]?.readyState==='live'))return false;
+    if(via)return !video||document.querySelectorAll('.call-tile canvas:not([hidden])').length===count;
+    let ok=0;
+    for(const conn of connections){
+     if(conn.connectionState!=='connected')continue;
+     const inbound=Array.from((await conn.getStats()).values()).filter(x=>x.type==='inbound-rtp'&&x.bytesReceived>0);
+     if(inbound.some(x=>x.kind==='audio')&&(!video||inbound.some(x=>x.kind==='video'&&x.framesDecoded>0)))ok++
     }
-    await p.click('.mute-call');assert(await p.locator('.mute-call.off').count());await p.click('.mute-call')
+    return ok===count
+   },{count,video,via});
+   if(ok===true)return;await p.waitForTimeout(140)
    }
-   await a.click('.end-call');await other.waitForSelector('.in-call',{state:'detached',timeout:4500});console.log('Two WebRTC peers connected, media flowing, mute and hangup passed',video)
+   throw Error('media verification failed');
+  }catch(err){
+   console.log('Media state',await p.evaluate(()=>[document.querySelector('.call-line small')?.textContent,document.querySelector('#float-hint')?.textContent,...[...document.querySelectorAll('.far')].map(e=>[e.currentTime,e.paused]),connections.map(c=>c.connectionState)]));throw err
   }
+ };
+ const accept=async p=>{await p.waitForSelector('.answer-call',{timeout:live?42000:14000});await p.click('.answer-call')};
+ for(const [video,via] of live?[[true,true]]:process.env.RELAY?[[true,true],[false,true]]:[[true,false],[false,false],[true,true],[false,true]]){
+  await Promise.all(Object.values(sessions).map(p=>p.evaluate(force=>window.forced=force,via)));
+  await a.evaluate(()=>calls.choose(target));
+  if(video&&!via)await shot('dial',a);
+  await a.click(video?'[data-video]':'[data-audio]');
+  await accept(other);
+  await Promise.all([a,other].map(p=>stats(p,1,video,via)));
+  if(via){
+   for(const p of [a,other]){
+    console.log("checking",p===a,await p.locator(".far").count());
+    const peak=await p.evaluate(async()=>{
+     const ctx=new AudioContext(),node=ctx.createMediaStreamSource(document.querySelector('.far').srcObject),ana=ctx.createAnalyser();
+     await ctx.resume();node.connect(ana);const data=new Float32Array(2048);let peak=0;
+     for(let i=0;i<32;i++){await new Promise(r=>setTimeout(r,62));ana.getFloatTimeDomainData(data);peak=Math.max(peak,...data.map(Math.abs))}
+     node.disconnect();await ctx.close();return peak
+    });
+    assert(peak>.0001,'Relay audio silent')
+   }
+  }
+  await a.click('.mute-call');assert(await a.locator('.mute-call.off').count());await a.click('.mute-call');
+  await a.click('.output-call');await a.waitForSelector('.call-sheet .routes');await a.click('.call-sheet header button');
+  if(!live&&video){
+   await a.click('.add-call');await a.waitForSelector('.call-sheet .routes button');
+   if(!via)await shot('invite',a);
+   await a.click('.call-sheet .routes button');await accept(c);
+   await Promise.all([a,other,c].map(p=>stats(p,2,video,via)));
+   await c.click('.end-call');await Promise.all([a,other].map(p=>stats(p,1,video,via)));console.log('Third participant joins, plays and leaves, call remains live',via)
+  }
+  await a.click('.end-call');await other.waitForSelector('.in-call',{state:'detached',timeout:live?24500:6500});console.log('Two-way media passed, video',video,'via relay',via)
  }
- await b.close();srv.close();
-})().catch(e=>{console.error(e);process.exit(1)})
+ assert.deepEqual(errors,[]);await b.close();srv.close();
+})().catch(err=>{console.error(err.message?.slice(0,190),err.stack?.split('\n').slice(-2));process.exit(1)});

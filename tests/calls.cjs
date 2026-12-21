@@ -84,7 +84,7 @@ const path=require('path');
    const ok=await p.evaluate(async ({count,video,via})=>{
     if(!document.querySelector('.in-call')||document.querySelectorAll('.call-tile[data-live="true"]').length!==count)return false;
     const elements=Array.from(document.querySelectorAll('.far'));
-    if(!elements.every(el=>!el.paused&&el.currentTime>.28&&el.srcObject?.getAudioTracks()[0]?.readyState==='live'))return false;
+    if(!elements.every(el=>!el.paused&&(el.currentTime>.28||(!video&&el.readyState>=2))&&el.srcObject?.getAudioTracks()[0]?.readyState==='live'))return false;
     if(via)return !video||document.querySelectorAll('.call-tile canvas:not([hidden])').length===count;
     let ok=0;
     for(const conn of connections){
@@ -98,7 +98,7 @@ const path=require('path');
    }
    throw Error('media verification failed');
   }catch(err){
-   console.log('Media state',await p.evaluate(()=>[document.querySelector('.call-line small')?.textContent,document.querySelector('#float-hint')?.textContent,...[...document.querySelectorAll('.far')].map(e=>[e.currentTime,e.paused]),connections.map(c=>c.connectionState)]));throw err
+   console.log('Media state',await p.evaluate(()=>[document.querySelector('.call-line small')?.textContent,document.querySelector('#float-hint')?.textContent,...[...document.querySelectorAll('.far')].map(e=>[e.currentTime,e.paused,e.readyState,e.srcObject?.getAudioTracks()[0]?.readyState]),connections.map(c=>c.connectionState)]));throw err
   }
  };
  const accept=async p=>{await p.waitForSelector('.answer-call',{timeout:live?42000:14000});await p.click('.answer-call')};
@@ -109,7 +109,7 @@ const path=require('path');
   await a.click(video?'[data-video]':'[data-audio]');
   await accept(other);
   await Promise.all([a,other].map(p=>stats(p,1,video,via)));
-  if(via){
+  {
    for(const p of [a,other]){
     console.log("checking",p===a,await p.locator(".far").count());
     const peak=await p.evaluate(async()=>{
@@ -118,7 +118,7 @@ const path=require('path');
      for(let i=0;i<32;i++){await new Promise(r=>setTimeout(r,62));ana.getFloatTimeDomainData(data);peak=Math.max(peak,...data.map(Math.abs))}
      node.disconnect();await ctx.close();return peak
     });
-    assert(peak>.0001,'Relay audio silent')
+    assert(peak>.0001,'No incoming audio, relay='+via)
    }
   }
   await a.click('.mute-call');assert(await a.locator('.mute-call.off').count());await a.click('.mute-call');

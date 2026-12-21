@@ -130,6 +130,9 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
    await page.locator('#attach-btn').tap();
    await page.waitForSelector('dialog.media-picker[open]');
    await fit();
+   const [picker]=await Promise.all([page.waitForEvent('filechooser'),page.locator('[data-pick=image] input').tap()]);
+   await picker.setFiles([]);
+   assert(await page.locator('.media-picker[open]').isVisible());
    await page.locator('.picker-close').tap();
   }
   await page.locator('#mic-btn').tap();

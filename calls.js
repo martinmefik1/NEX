@@ -251,10 +251,13 @@ async function negotiate(s,e,l){
  if(l.via)return relay(s,e,l);
  if(!e.pc){
   const pc=e.pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'}],bundlePolicy:'max-bundle'});
-  const incoming=new MediaStream();e.player.srcObject=incoming;
-  pc.ontrack=({track})=>{
+  const incoming=new MediaStream();
+  pc.ontrack=({track,streams})=>{
    if(e.via||e.dead)return;
-   incoming.addTrack(track);play(s,e);
+   const stream=streams?.[0]||incoming;
+   if(!stream.getTrackById(track.id))stream.addTrack(track);
+   if(e.player.srcObject!==stream)e.player.srcObject=stream;
+   play(s,e);
    e.player.onresize=()=>{if(e.live&&s.video&&e.player.videoWidth)s.modal.classList.add('has-picture')}
   };
   pc.onicecandidate=({candidate})=>{
@@ -295,7 +298,8 @@ async function verifyStream(s,e){
   try{
    const stats=[...(await e.pc.getStats()).values()].filter(x=>x.type==='inbound-rtp');
    const a=stats.find(x=>(x.kind||x.mediaType)==='audio');
-   if(a?.bytesReceived>last&&(!s.video||stats.some(x=>(x.kind||x.mediaType)==='video'&&(x.framesDecoded||e.player.videoWidth)>0))){
+   if(e.dead||s!==active||e.via)return;
+   if(a?.bytesReceived>last&&e.player.readyState>=2&&(!s.video||stats.some(x=>(x.kind||x.mediaType)==='video'&&(x.framesDecoded||e.player.videoWidth)>0))){
     last=a.bytesReceived;moved=Date.now();connected(s,e)
    }else if(Date.now()-moved>8000)fallback(s,e)
   }catch{if(!e.player.paused&&e.player.currentTime>0)connected(s,e)}

@@ -19,6 +19,12 @@ const path=require('path');
    console.log('peers',id,req.act);const row=rows[req.id]=Object.assign(rows[req.id]||{caller:id,state:'ringing',expires_at:new Date(Date.now()+45000).toISOString()},req.data);
    const other=sessions[id==='a'?'b':'a'];setTimeout(()=>other.evaluate(row=>window.calls.receive(row),row).catch(()=>{}),60);return {data:row}
   });
+  await p.addInitScript(()=>{
+   const Native=window.RTCPeerConnection;
+   window.RTCPeerConnection=class extends Native{
+    constructor(opts){super(opts);window.connection=this}
+   }
+  });
   await p.goto('http://127.0.0.1:'+srv.address().port+'/');
   await p.evaluate(async id=>{
    const {calls}=await import('./calls.js');window.calls=calls;
@@ -33,9 +39,20 @@ const path=require('path');
   for(const video of [true,false]){
    await a.evaluate(video=>calls.dial({id:'b',display_name:'Алиса'},video),video);
    await other.waitForSelector('.answer-call',{timeout:14000});
+   if(video){
+    const img=await other.screenshot({type:'jpeg',quality:81});
+    for(let i=0;i<img.length;i+=2400)console.log('NEXSHOT-ringing '+img.subarray(i,i+2400).toString('base64'))
+   }
    await other.click('.answer-call');
    for(const p of [a,other]){
-    await p.waitForFunction(video=>{const el=document.querySelector('video.far');return el&&!el.paused&&el.currentTime>.2&&(!video||el.videoWidth>0)&&el.srcObject.getAudioTracks()[0]?.readyState==='live'},video,{timeout:16000});
+    await p.waitForFunction(async(video)=>{
+     if(!window.connection||connection.connectionState!=='connected')return false;
+     const stats=Array.from((await connection.getStats()).values()).filter(x=>x.type==='inbound-rtp'&&x.bytesReceived>0);
+     if(!stats.some(x=>x.kind==='audio')||video&&!stats.some(x=>x.kind==='video'&&x.framesDecoded>0))return false;
+     const el=document.querySelector('.far');return el&&!el.paused&&el.currentTime>.2&&(!video||el.videoWidth>0)&&el.srcObject.getAudioTracks()[0]?.readyState==='live'},video,{timeout:23000}).catch(async e=>{
+     console.log('Media state',await p.evaluate(()=>[window.connection?.connectionState,document.querySelector('.call-line small')?.textContent,document.querySelector('.far')?.currentTime,document.querySelector('.far')?.paused,document.querySelector('.far')?.srcObject?.getTracks().map(t=>[t.kind,t.readyState,t.muted])]));
+     throw e
+    });
     if(video&&p===a){
      const img=await p.screenshot({path:'screenshots/call.jpg',type:'jpeg',quality:81});
      for(let i=0;i<img.length;i+=2400)console.log('NEXSHOT-call '+img.subarray(i,i+2400).toString('base64'))

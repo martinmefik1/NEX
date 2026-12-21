@@ -1,5 +1,6 @@
 const {chromium,webkit,devices}=require('playwright-core'),fs=require('fs'),assert=require('node:assert/strict');
 const qrBundle=require('esbuild').buildSync({entryPoints:[require.resolve('qrcode/lib/browser.js')],bundle:true,format:'esm',write:false}).outputFiles[0].text;
+require('./foreground.cjs');
 const fixture=`
 const me={id:'me',display_name:'Никита',username:'nikita',profile_color:'violet'};
 const partner={id:'p1',display_name:'Алиса',username:'alice',profile_color:'rose',status_text:'На связи',bio:'Снимаю город и собираю плейлисты для прогулок.'};
@@ -246,6 +247,9 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  assert.deepEqual(await page.evaluate(()=>window.captionQA()),{video:true,photo:true});
  await page.waitForSelector('[data-message=mcaption] img');
  assert.equal(await page.locator('[data-message=mcaption] .photo-caption').innerText(),'Подпись от Алисы');
+ await page.locator('[data-message=mcaption] img').click();
+ assert.equal(await page.locator('.viewer-caption').innerText(),'Подпись от Алисы');
+ await page.locator('.lightbox .dismiss').click();
  await page.locator('#peer-name').click();
  await page.locator('[data-tab=round]').click();
  await page.waitForSelector('.shared-player .video-round');

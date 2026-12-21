@@ -568,9 +568,10 @@ async function loadOpens(rows){
   for(const id of batch)storedOpens.add(id)
  }
 }
+function photoCaption(m){return m.media==='photo'&&(m.hidden_body||m.body)!=='Фотография'?(m.hidden_body||m.body):''}
 function content(m){
  const text=m.hidden_body||m.body;
- const caption=m.media==='photo'&&text!=='Фотография'?'<div class="photo-caption">'+esc(text)+'</div>':'';
+ const caption=photoCaption(m)?'<div class="photo-caption">'+esc(photoCaption(m))+'</div>':'';
  const html=m.media?mediaView(m)+caption:textMessage(text);
  if(!m.hidden_body||revealed.has(m.id))return html;
  return '<div class="secret '+(revealed.has(m.id)?'opened':'')+'"><div class="secret-content" '+(revealed.has(m.id)?'':'inert')+'>'+html+'</div><button class="lift-blur" aria-label="Показать сообщение" data-reveal="'+m.id+'">'+line('eye')+'<span>Открыть</span></button></div>'
@@ -585,6 +586,8 @@ function mergeThread(html){
  if(html===lastRender)return;
  const box=$('#private-scroll'),list=$('#private-messages'),bottom=box.scrollHeight-box.scrollTop-box.clientHeight<78;
  const template=document.createElement('template');template.innerHTML=html;
+ const incoming=new Set([...template.content.children].map(n=>n.dataset.message));
+ for(const el of [...list.children])if(!el.dataset.message||!incoming.has(el.dataset.message))el.remove();
  const old=new Map([...list.children].map(n=>[n.dataset.message,n]));
  let current=list.firstElementChild;
  for(const node of [...template.content.children]){
@@ -597,7 +600,9 @@ function mergeThread(html){
    keep=match
   }else if(match){
    const oldMedia=match.querySelector('.media-slot'),newMedia=node.querySelector('.media-slot');
-   if(oldMedia&&newMedia&&oldMedia.dataset.media===newMedia.dataset.media)newMedia.replaceWith(oldMedia)
+   if(oldMedia&&newMedia&&oldMedia.dataset.media===newMedia.dataset.media)newMedia.replaceWith(oldMedia);
+   if(match===current)current=node;
+   match.replaceWith(node)
   }
   originalRows.set(keep,signature);
   if(current!==keep)list.insertBefore(keep,current);
@@ -633,13 +638,13 @@ async function checkVisit(){
  const r=await sb.rpc('nex_visit',{who:c.t});
  if(current(c)&&!r.error){visit=r.data?.[0];statusLine()}
 }
-async function pulse(){
+async function pulse(visible=document.visibilityState==='visible'){
  if(!unlocked)return;
  const g=generation;
  const ep=await activeSubscription().then(s=>s?.endpoint||null).catch(()=>null);
  if(g!==generation||!unlocked)return;
  device ||=crypto.randomUUID();
- await sb.rpc('nex_pulse',{dev:device,visible:document.visibilityState==='visible',ep,k:null,t:null,a:null})
+ await sb.rpc('nex_pulse',{dev:device,visible:visible&&!document.hidden,ep,k:null,t:null,a:null})
 }
 function signal(a,c=thread()){
  clearTimeout(typingTimer);
@@ -853,7 +858,7 @@ async function startVoice(touch=null){
   if(!current(c)||g!==generation||document.hidden||(video&&cameraStage.hidden)||(touch&&touch!==gesture)){
    stream.getTracks().forEach(t=>t.stop());cam?.close();closeStage();return
   }
-  const rec=new MediaRecorder(stream,recorderOptions(video));
+  const rec=new MediaRecorder(stream,video?{...recorderOptions(true),videoBitsPerSecond:1100000}:recorderOptions(false));
   const parts=[],start=Date.now(),r={rec,stream,cam,send:false,locked:!touch||touch.locked,video,start};
   rec.ondataavailable=e=>{if(e.data.size)parts.push(e.data)};
   rec.onstop=()=>{
@@ -893,7 +898,7 @@ document.addEventListener('pointerup',e=>{
  cancelVoice(ready);if(!ready){if(requestingMic)closeStage();hint('Удерживайте кнопку чуть дольше')}
 });
 document.addEventListener('pointercancel',e=>{if(gesture?.id===e.pointerId&&!gesture.locked){cancelVoice();if(requestingMic)closeStage()}});
-mic.addEventListener('click',e=>{if(e.detail===0&&!gesture)startVoice()});
+mic.addEventListener('click',e=>{if(e.detail===0&&!e.pointerType&&!gesture)startVoice()});
 $('#voice-cancel').addEventListener('click',()=>cancelVoice());
 $('#cancel-camera').onclick=()=>cancelVoice();
 $('#voice-send').addEventListener('click',()=>cancelVoice(true));
@@ -992,7 +997,10 @@ listBox.addEventListener('click',e=>{
  if(e.target.dataset.jump)listBox.querySelector('[data-message="'+e.target.dataset.jump+'"]')?.scrollIntoView({block:'center'});
  if(e.target.dataset.file)downloadFile(m);
  if(e.target.dataset.retry)fillSlot(e.target.parentElement,m);
- if(e.target.dataset.photoOpen)modal('Фотография','<img class="full-photo" src="'+esc(e.target.src)+'" alt="Фотография">')
+ if(e.target.dataset.photoOpen){
+  const m=threadRows.get(e.target.dataset.photoOpen);
+  if(m&&canSee(m))lightbox([e.target.src],0,photoCaption(m))
+ }
 });
 $('#pinned-bar').addEventListener('click',e=>{
  if(!pin)return;
@@ -1707,6 +1715,7 @@ async function boot(){
    },0);
   });
   window.addEventListener('focus',()=>{if(unlocked)pulse()});
+  window.addEventListener('pagehide',()=>{if(unlocked)pulse(false)});
   window.addEventListener('pageshow',async e=>{if(e.persisted&&!busy){const current=await currentSession();if(!current||current.user.id!==user?.id||!unlocked)await syncSession(current)}});
   setInterval(()=>{if(unlocked&&!document.hidden){pulse();getOnline()}},10000);
   setInterval(()=>{if(peer&&!document.hidden)checkVisit()},7000);
@@ -2102,7 +2111,7 @@ function wireShared(c){
       const url=await fetchFile(m,c);if(!card.isConnected||rev!==revision)return;
       if(mode==='photo'){
        card.innerHTML='<button aria-label="Открыть фото"><img alt="Фото" src="'+url+'"></button>';
-       card.querySelector('button').onclick=()=>lightbox([url])
+       card.querySelector('button').onclick=()=>lightbox([url],0,photoCaption(m))
       }else{
        const slot=document.createElement('div'),date=document.createElement('small');date.textContent=fullDate(m.created_at);
        slot.className='shared-player';card.replaceChildren(slot,date);
@@ -2112,7 +2121,7 @@ function wireShared(c){
       }
      }catch{card.innerHTML='<small>Вложение недоступно</small>'}
     };
-    card.innerHTML='<button class="load-shared">'+(!canSee(m)?line('eye')+' Скрыто':mode==='file'?esc(m.body):mode==='voice'?'▶ Голосовое':mode==='round'?'▶ Кружок':'Фото')+'<small>'+esc(fullDate(m.created_at))+'</small></button>';
+    card.innerHTML='<button class="load-shared">'+(!canSee(m)?line('eye')+' Скрыто':mode==='file'?esc(m.body):'<span class="loading-media" aria-label="Загрузка"></span>')+'<small>'+esc(fullDate(m.created_at))+'</small></button>';
     card.firstElementChild.onclick=()=>{if(m.hidden_body)rememberOpen(m.id);open()};
     if(mode!=='file'&&canSee(m)){
      card.fetchPhoto=open;observer.observe(card)

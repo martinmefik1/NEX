@@ -55,6 +55,12 @@ async function deliver(req:Request,x:any){
  const silent=new Set(skipped.data.map(row=>row.actor));
  users=users.filter(id=>!silent.has(id));
  if(!users.length)return reply({sent:0});
+ const visible=await admin.rpc("nex_visible_users",{people:users});
+ if(!visible.error){
+  const active=new Set((visible.data??[]).map((row:{actor:string})=>row.actor));
+  users=users.filter(id=>!active.has(id));
+  if(!users.length)return reply({sent:0});
+ }
  const subscriptions=await admin.from("nex_push_subscriptions").select("endpoint,p256dh,auth_key,preview,foreground_until").in("user_id",users).limit(1000);
  if(subscriptions.error)throw Error("subscriptions");
  if(!subscriptions.data.length)return reply({sent:0});

@@ -96,7 +96,7 @@ async function audioSlice(url){
  const data=await (await fetch(url)).arrayBuffer();
  const ctx=new OfflineAudioContext(1,1,16000);
  const buf=await ctx.decodeAudioData(data);
- if(!buf.length||buf.duration>1200)throw Error('length');
+ if(!buf.length||buf.duration>1803)throw Error('length');
  const mono=new Float32Array(buf.length);
  for(let c=0;c<buf.numberOfChannels;c++){const ch=buf.getChannelData(c);for(let n=0;n<ch.length;n++)mono[n]+=ch[n]/buf.numberOfChannels}
  return mono
@@ -113,7 +113,7 @@ export function addTranscript(slot,media,m){
   if(texts.has(m.id)){area.textContent=texts.get(m.id);return}
   if(job){area.textContent='Уже распознаём запись. Попробуйте через минуту.';return}
   clearTimeout(cleanup);const id=crypto.randomUUID();job=id;
-  area.textContent='Распознаём на устройстве. При первом запуске загрузится речевая модель…';
+  area.textContent='Распознаём на устройстве. Первая загрузка модели и движка — около 65 МБ.';
   let guard;
   const finish=message=>{
    if(job!==id)return;job=null;clearTimeout(guard);

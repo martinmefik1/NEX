@@ -138,3 +138,10 @@ dialog.pulse-dialog.in-call{isolation:isolate;width:min(455px,100%);height:min(7
 .call-area .hear{position:absolute;bottom:150px;left:15px;color:white;background:#20283cbc;border-radius:18px;padding:11px;font-size:13px}
 @media(max-width:600px){dialog.pulse-dialog.in-call{width:100%;height:100dvh;border-radius:0}}
 @media(max-height:500px){.call-controls{padding-bottom:6px}.call-controls i{width:42px;height:42px}.call-line>span{display:none}.call-area .near{bottom:91px}}
+
+.lightbox .viewer-caption{font-size:15px;margin:12px 4px 4px;line-height:1.55;color:white;overflow-wrap:anywhere;white-space:pre-wrap;max-height:21dvh;overflow:auto}
+.lightbox .enlarged:has(.viewer-caption) img{height:58dvh}
+.load-shared .loading-media{display:block;margin:10px auto;width:32px;height:32px;aspect-ratio:1;border:3px solid var(--line);border-bottom-color:var(--accent);border-radius:50%;animation:waiting-media 1s linear infinite}
+@keyframes waiting-media{to{transform:rotate(360deg)}}
+.shared-items .tab-round .transcribe,.shared-panel .tab-round .shared-player .transcribe{height:auto}
+.shared-items .wave-info .wave-line input{height:100%;padding:0;min-height:0}

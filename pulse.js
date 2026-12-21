@@ -113,10 +113,14 @@ export function mobileViewport(tail){
  document.addEventListener('focusin',adjust);document.addEventListener('focusout',()=>requestAnimationFrame(adjust));
  window.addEventListener('resize',adjust)
 }
-export function lightbox(sources,index=0){
+export function lightbox(sources,index=0,caption=''){
  if(!sources.length)return;
  const dlg=popup('Фото','<div class="enlarged"><img alt="Фото"><div><button aria-label="Предыдущее">‹</button><span></span><button aria-label="Следующее">›</button></div></div>');
  dlg.classList.add('lightbox');
+ if(caption){
+  const desc=document.createElement('p');desc.className='viewer-caption';desc.textContent=caption;
+  dlg.querySelector('.enlarged').append(desc)
+ }
  const show=i=>{index=(i+sources.length)%sources.length;dlg.querySelector('img').src=sources[index];dlg.querySelector('span').textContent=(index+1)+' / '+sources.length};
  show(index);const buttons=dlg.querySelectorAll('.enlarged button');
  buttons[0].onclick=()=>show(index-1);buttons[1].onclick=()=>show(index+1);

@@ -23,7 +23,7 @@ export async function nexFetch(input,init){
   const timer=setTimeout(cancel,blob?95000:read&&relay===first?5200:21000);
   try{
    const url=relay?backup+u.pathname+u.search:request.url;
-   const opts={method:request.method,headers:request.headers,signal:ctrl.signal,credentials:'omit',cache:'no-store',redirect:'error',keepalive:request.keepalive};
+   const opts={method:request.method,headers:request.headers,signal:ctrl.signal,credentials:'omit',cache:'no-store',redirect:'error',keepalive:request.keepalive||u.pathname.endsWith("/rpc/nex_pulse")};
    if(!read&&(request.body!=null||init?.body!=null||request.headers.has('content-type')))opts.body=await request.arrayBuffer();
    const res=await fetch(url,opts);
    if(res.status>=500&&read&&relay===first)throw Error('server');

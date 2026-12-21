@@ -14,13 +14,15 @@ const table=()=>client.from('nex_calls');
 function close(s,message,reason){
  if(!s||active!==s)return;
  active=null;clearInterval(s.timer);clearInterval(s.bell);clearTimeout(s.timeout);clearTimeout(s.drop);
- s.pc?.close();stop(s.stream);s.modal.close();s.modal.remove();
+ s.pc?.close();stop(s.stream);
+ for(const media of s.modal.querySelectorAll('audio,video')){media.pause();media.srcObject=null}
+ s.modal.close();s.modal.remove();
  if(s.sent&&reason)table().update({state:reason}).eq('id',s.id).then(()=>{},()=>{});
  if(message)hint(message)
 }
 function timeout(s,ms,message){clearTimeout(s.timeout);s.timeout=setTimeout(()=>close(s,message,'ended'),ms)}
 function panel(person,video,incoming,id){
- const modal=popup('NEX','<div class="call-area"><video playsinline autoplay class="far"></video><video playsinline autoplay muted class="near" hidden></video><div class="call-line"><span></span><strong></strong><small></small></div><button class="hear" hidden>Включить звук</button><div class="call-controls"></div></div>');
+ const modal=popup('NEX','<div class="call-area">'+(video?'<video playsinline autoplay class="far"></video>':'<audio autoplay class="far"></audio>')+'<video playsinline autoplay muted class="near" hidden></video><div class="call-line"><span></span><strong></strong><small></small></div><button class="hear" hidden>Включить звук</button><div class="call-controls"></div></div>');
  modal.classList.add('in-call');
  const $=q=>modal.querySelector(q);
  const s=active={modal,$,id,video,sent:incoming,incoming,phase:incoming?'incoming':'ready',front:true,other:person.id};
@@ -94,7 +96,7 @@ async function connect(s){
   remote.srcObject=remoteStream;
   hear.onclick=()=>remote.play().then(()=>hear.hidden=true).catch(()=>{});
   pc.ontrack=({track})=>{
-   remoteStream.addTrack(track);remote.play().catch(()=>hear.hidden=false);
+   remoteStream.addTrack(track);remote.play().then(()=>hear.hidden=true).catch(()=>{if(remote.paused)hear.hidden=false});
    if(track.kind==='video'){remote.onplaying=()=>{if(remote.videoWidth)s.modal.classList.add('has-picture')};remote.onresize=remote.onplaying}
   };
   pc.onconnectionstatechange=()=>{

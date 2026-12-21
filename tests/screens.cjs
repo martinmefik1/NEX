@@ -15,7 +15,7 @@ const threadData=[
 const postsQA=[{id:'s',author:'p1',story:true,body:'Вечерняя прогулка ✨',created_at:postTime},{id:'s2',author:'p1',story:true,body:'Музыка дня 🎧',created_at:postTime},{id:'s3',author:'p1',story:true,body:'Планы на выходные',created_at:postTime},{id:'p',author:'p1',story:false,body:'Сегодня в парке особенно красиво. Кто со мной на прогулку?',created_at:postTime}];
 sb={rpc:(name)=>name==='nex_code_state'?{maybeSingle:async()=>({data:{issued:3,remaining:2}})}:Promise.resolve({data:name==='nex_online'?[{person:'p1'}]:name==='nex_visit'?[{online:true}]:true}),from:(name)=>{
  let pins=false;
- const q={range(){return q},gt(){return q},ilike(){return q},select(){return q},eq(){return q},neq(){return q},order(){return q},or(){return q},not(){pins=true;return q},limit(){return q},in(){return q},then(resolve){resolve({data:name==='nex_dm_inbox'?[{...threadData[4],recipient_id:'me'}]:name==='nex_room_members'?[{user_id:'me'},{user_id:'p1'}]:name==='nex_profiles'?[partner,me]:name==='nex_messages'?pins?[]:[...threadData].reverse():name==='nex_feed'?postsQA:name==='nex_reads'?[{seen:postTime}]:name==='nex_reactions'?[{actor:'p1',dm:'m3',mark:'❤️'}]:[]})}};
+ const q={range(){return q},gt(){return q},ilike(){return q},select(){return q},eq(){return q},neq(){return q},order(){return q},or(){return q},not(){pins=true;return q},limit(){return q},in(){return q},then(resolve){resolve({data:name==='nex_conversations'?[{...threadData[4],recipient_id:'me',person:partner}]:name==='nex_dm_inbox'?[{...threadData[4],recipient_id:'me'}]:name==='nex_room_members'?[{user_id:'me'},{user_id:'p1'}]:name==='nex_profiles'?[partner,me]:name==='nex_messages'?pins?[]:[...threadData].reverse():name==='nex_feed'?postsQA:name==='nex_reads'?[{seen:postTime}]:name==='nex_reactions'?[{actor:'p1',dm:'m3',mark:'❤️'}]:[]})}};
  return q
 }};
 user=profile=me;setAccess(true);
@@ -28,30 +28,37 @@ window.testRecovery=recoveryPanel;
 window.uploads=[];
 sb.storage={from:()=>({upload:async(path,blob)=>{window.lastUpload=blob;window.uploads.push({type:blob.type,size:blob.size});return {}}})};
 window.sent=[];
+sb.auth={mfa:{listFactors:async()=>({data:{totp:[]}})}};
+const folderQA=[];
 const origFrom=sb.from;
 sb.from=name=>{
  const q=origFrom(name);
+ if(name==='nex_folders'){
+  const single={select(){return this},single:async()=>({data:{id:'qa'}})};
+  q.insert=row=>{folderQA.push({...row,id:'qa'});return single};
+  q.then=resolve=>resolve({data:[...folderQA]});return q
+ }
  q.insert=async row=>{window.sent.push(row);return {}};
  q.maybeSingle=async()=>({data:name==='nex_official_posts'?{photo:me.avatar_url,gallery:[partner.avatar_url]}:partner});
  return q
 };
 window.showMedia=async()=>{
  const originalFile=fetchFile;
- const canvas=document.createElement('canvas');canvas.width=110;canvas.height=240;
- const ctx=canvas.getContext('2d');ctx.fillStyle='orange';ctx.fillRect(0,0,110,240);
+ const sample=await make(2,0);
  const recorded=URL.createObjectURL(window.lastUpload);
- fetchFile=async m=>m.media==='round'?recorded:m.media==='photo'?canvas.toDataURL():originalFile(m);
+ fetchFile=async m=>m.media==='round'?recorded:m.media==='photo'?sample:originalFile(m);
  for(const media of ['photo','round'])threadData.push({id:'m'+media,sender_id:'me',body:media,media,created_at:postTime});
  await loadThread();
 };
 window.group=()=>{const r={id:'g1',owner_id:'me',kind:'group',title:'Прогулки по Москве',stats:{members:2,online:2,manager:true}};rooms=[r];openRoom(r);return roomInfo()};
-window.stories=async()=>{
- const make=async(n,i)=>{
+const make=async(n,i)=>{
   const image=new Image(),canvas=document.createElement('canvas');
   canvas.width=canvas.height=240;
   image.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(stickerArt(n,i).replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" '));
-  await image.decode();const ctx=canvas.getContext('2d');ctx.fillStyle=['#dddafa','#ffe3cc','#bbefe1'][n];ctx.fillRect(0,0,240,240);ctx.drawImage(image,0,0,240,240);return canvas.toDataURL('image/jpeg',.91)
+  await image.decode();const ctx=canvas.getContext('2d');ctx.fillStyle=['#dddafa','#ffe3cc','#bbefe1','#ffe5ef','#e1dcf8','#fff0c4','#d9eaff','#f8e3cc'][n];ctx.fillRect(0,0,240,240);ctx.drawImage(image,0,0,240,240);return canvas.toDataURL('image/jpeg',.91)
  };
+ window.makePhoto=make;
+ window.stories=async()=>{
  me.avatar_url=await make(0,0);partner.avatar_url=await make(1,1);
  $('#account-btn').innerHTML=avatar(profile)+'<span>'+esc('@'+profile.username)+'</span>';
  label('Подключено к NEX');renderChats();
@@ -64,7 +71,7 @@ window.albumsQA=()=>{
 };
 window.captionQA=async()=>{
  const v=document.querySelector('.video-round'),photo=document.querySelector('[data-message=mphoto] img');
- threadData.push({id:'mcaption',sender_id:'p1',body:'Подпись от Алисы',media:'photo',created_at:postTime});
+ threadData.push({id:'mcaption',sender_id:'p1',body:'До встречи в парке!',media:'photo',created_at:postTime});
  await loadThread();
  return {video:v===document.querySelector('.video-round'),photo:photo===document.querySelector('[data-message=mphoto] img')}
 };
@@ -173,7 +180,7 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  await page.waitForSelector('.shared-card');
  assert.equal(await page.locator('.shared-card').count(),1);
  await page.waitForSelector('.shared-player .wave-toggle');
- await shot('voices');
+ await page.locator('#account-dialog').evaluate(el=>el.scrollTop=el.scrollHeight);await shot('voices');
  const decoded='https://martinmefik1.github.io/NEX/?u=alice';
  await page.locator('[data-social=share]').click();
  await page.locator('[data-dest="0"]').click();
@@ -246,15 +253,15 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  assert(await page.locator('.listening .video-round').evaluate(v=>!v.muted&&!v.loop));
  assert.deepEqual(await page.evaluate(()=>window.captionQA()),{video:true,photo:true});
  await page.waitForSelector('[data-message=mcaption] img');
- assert.equal(await page.locator('[data-message=mcaption] .photo-caption').innerText(),'Подпись от Алисы');
+ assert.equal(await page.locator('[data-message=mcaption] .photo-caption').innerText(),'До встречи в парке!');
  await page.locator('[data-message=mcaption] img').click();
- assert.equal(await page.locator('.viewer-caption').innerText(),'Подпись от Алисы');
+ assert.equal(await page.locator('.viewer-caption').innerText(),'До встречи в парке!');
  await page.locator('.lightbox .dismiss').click();
  await page.locator('#peer-name').click();
  await page.locator('[data-tab=round]').click();
  await page.waitForSelector('.shared-player .video-round');
  await page.waitForFunction(()=>document.querySelector('.shared-player .video-round').readyState>=2);
- await shot('rounds');
+ await page.locator('#account-dialog').evaluate(el=>el.scrollTop=el.scrollHeight);await shot('rounds');
  await page.locator('#account-dialog [aria-label="Закрыть"]').click();
  console.log('Recipient caption, stable media nodes, silent previews and shared players passed');
  await page.locator('.sticker-toggle').click();
@@ -263,6 +270,12 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  await shot('stickers');
  await page.locator('.sticker-toggle').click();
  console.log('Eight animated sticker packs passed');
+ await page.locator('#message-body').fill('До встречи');
+ await page.evaluate(()=>{window.lastPhoto=document.querySelector('[data-message=mcaption] img')});
+ await page.locator('.send-btn').click();
+ await page.waitForFunction(()=>window.sent.some(m=>m.body==='До встречи'));
+ assert(await page.evaluate(()=>document.activeElement.id==='message-body'&&window.lastPhoto===document.querySelector('[data-message=mcaption] img')));
+ console.log('Composer focus and received photo preserved after sending');
  await page.locator('#attach-btn').click();
  await page.locator('[data-pick=camera]').click();
  await page.locator('.shutter:enabled').click();
@@ -395,6 +408,12 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  await page.locator('[data-social=story]').click();
 
 
+ const gridImages=await page.evaluate(()=>Promise.all([1,0,5,4,7,3,6].map((n,i)=>window.makePhoto(n,i%6))));
+ const [multiple]=await Promise.all([page.waitForEvent('filechooser'),page.locator('[data-pick=image]').click()]);
+ await multiple.setFiles(gridImages.map((url,i)=>({name:'NEX-'+i+'.jpg',mimeType:'image/jpeg',buffer:Buffer.from(url.split(',')[1],'base64')})));
+ await page.waitForSelector('.tile.thumb img');
+ await page.locator('#float-hint').waitFor({state:'detached'});
+ assert(await page.locator('.tile.thumb').count()>=7);
  await shot('picker');
  await page.locator('[data-pick=video]').click();
  await page.locator('.shutter:enabled').click();
@@ -447,8 +466,23 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  await page.locator('.folder-edit [name=title]').fill('Друзья');
  await page.locator('.folder-edit [value="dm:p1"]').check();
  await shot('folders');
- await page.locator('.pulse-dialog .dismiss').click();
+ await page.locator('.folder-edit [type=submit]').click();
+ await page.waitForSelector('.my-folders button.setting-row');
  await page.locator('#settings-panel [data-action=settings]').click();
+ await page.locator('[data-nex=devices]').click();
+ await page.locator('#account-dialog [data-nex=security]').click();
+ await page.locator('#account-dialog [data-nex=change-password]').click();
+ assert(await page.locator('#nex-new-password [name=code]').isVisible());
+ assert.equal(await page.locator('#account-dialog [data-nex=account]').count(),0);
+ await page.locator('#account-dialog [aria-label="Назад"]').click();
+ await page.waitForSelector('#account-dialog [data-nex=change-password]');
+ await page.locator('#account-dialog [aria-label="Назад"]').click();
+ await page.waitForSelector('.device-card');
+ await page.locator('#account-dialog [aria-label="Назад"]').click();
+ await page.locator('[data-nex=notifications]').click();
+ await page.waitForSelector('[data-flow=volume]');
+ await page.locator('#account-dialog [aria-label="Назад"]').click();
+ console.log('Folder selection / save, volume, password recovery requirement, nested back passed');
  await page.locator('[data-action=appearance]').click();
  await page.locator('button[data-theme=wine]').click();
  await page.locator('#custom-accent').fill('#cc405e');
@@ -466,6 +500,11 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
    if(code==='en')assert.equal(await page.locator('#chat-search').getAttribute('placeholder'),'Search chats, names or @ID');
  }
  console.log('Themes, custom accent, all six locales passed');
+ await page.locator('#settings-panel [data-action=chat-home]').click();
+ await page.locator('.custom-folder').click();
+ assert.equal(await page.locator('.real-chat').count(),1);
+ assert(await page.locator('#channel-row').isHidden());
+ console.log('Custom folder filtering passed');
  guest=true;
  await page.goto('https://nex.invalid/?guest=1',{waitUntil:'domcontentloaded'});
  await page.locator('[data-nex=signup]').click();

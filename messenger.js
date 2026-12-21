@@ -1,4 +1,4 @@
-import {nexFetch,backupMode,switchRoute} from './network.js?v=130';
+import {nexFetch,backupMode,switchRoute,prepareConnection} from './network.js?v=130';
 import {calls} from './calls.js?v=130';
 import {flow,extraPanel,applyFlow,roundPlayer,addTranscript,shutdownMedia,endSpeech,renewMotion} from './flow.js?v=130';
 import {attachMenu,highlighted,keepLatest,line,lightbox,mobileViewport,popup} from './pulse.js?v=130';
@@ -518,6 +518,28 @@ function chooseFolder(c){
   if(r.error){btn.disabled=false;hint('Не удалось изменить папку');return}d.close();loadFolders()
  }
 }
+// Reorder existing rows without reloading all the avatars on every keystroke.
+const chatMarkup=new WeakMap();
+function patchChats(html){
+ if(html===previousDM)return;
+ const list=$('#real-chats'),tpl=document.createElement('template');tpl.innerHTML=html;
+ const prior=new Map([...list.children].map(node=>[node.dataset.nex+node.dataset.id,node]));
+ let at=list.firstElementChild;
+ for(const next of [...tpl.content.children]){
+  const key=next.dataset.nex+next.dataset.id,old=prior.get(key),markup=next.outerHTML;
+  let row=old||next;
+  if(old&&chatMarkup.get(old)!==markup){
+   old.className=next.className;
+   for(const [i,child] of [...next.children].entries()){
+    const current=old.children[i];if(!current)old.append(child);else if(!current.isEqualNode(child))current.replaceWith(child)
+   }
+  }
+  if(row!==at)list.insertBefore(row,at);
+  at=row.nextElementSibling;chatMarkup.set(row,markup);prior.delete(key)
+ }
+ for(const el of prior.values())el.remove();
+ previousDM=html
+}
 function renderChats(){
  const q=$('#chat-search').value.trim().toLowerCase(),folder=document.querySelector('.folder.active')?.dataset.action||'all';
  $('#stories-bar').hidden=!!q||folder!=='all';
@@ -534,15 +556,45 @@ function renderChats(){
   const summary=x.m?(x.m.sender_id===user?.id?'Вы: ':'')+preview(x.m):x.fallback;
   return '<button class="chat-row real-chat '+(selected?'selected':'')+'" data-nex="'+x.action+'" data-id="'+esc(x.id)+'">'+x.photo+'<span class="chat-copy"><span class="chat-top"><span class="channel-name">'+highlighted(x.title,q)+x.badge+(prefs.muted?glyph('mute'):'')+'</span><time>'+esc(clock(x.time))+'</time></span><span class="chat-bottom"><span>'+highlighted(summary,q)+'</span>'+(n?'<b class="unread" aria-label="Непрочитанных: '+n+'">'+n+'</b>':prefs.flagged?'<b class="unread dot"></b>':prefs.pinned?glyph('pin'):'')+'</span></span></button>'
  }).join('');
- if(html!==previousDM){$('#real-chats').innerHTML=html;previousDM=html}
+ patchChats(html)
  const official=!$('#channel-row').hidden;
  $('.count').textContent=String(visible.length+Number(official));$('#empty-search').hidden=official||visible.length>0||directory.size>0
 }
 
-async function refresh(){if(!profile||!user)return;if(refreshing){dmPending=true;return}refreshing=true;const g=generation,u=user.id;try{const {data,error:e}=await sb.from('nex_dm_inbox').select('*').order('created_at',{ascending:false});if(e)throw e;if(g!==generation)return;const map=new Map();for(const m of data){const id=m.sender_id===u?m.recipient_id:m.sender_id;if(!map.has(id))map.set(id,m)}const ids=[...map.keys()];let people=[];if(ids.length){const r=await sb.from('nex_profiles').select(columns).in('id',ids);if(r.error)throw r.error;people=r.data}if(g!==generation)return;const byId=new Map(people.map(p=>[p.id,p]));
+function listConversations(full){
+ return sb.from(full?'nex_conversations':'nex_dm_inbox').select('*').order('created_at',{ascending:false})
+}
+let profileStamp=0;
+async function refresh(){
+ if(!profile||!user)return;
+ if(refreshing){dmPending=true;return}
+ refreshing=true;
+ const g=generation,u=user.id;
+ try{
+  // Keep the profile photos in memory only for this account.
+  const full=!profileStamp||Date.now()-profileStamp>60000;
+  let result=await listConversations(full);
+  if(g!==generation)return;
+  if(full&&['42P01','PGRST205'].includes(result.error?.code))result=await listConversations(false);
+  if(result.error)throw result.error;
+  if(g!==generation)return;
+  const byId=new Map(chats.map(x=>[x.person.id,x.person])),map=new Map();
+  for(const {person,...m} of result.data){
+   const id=m.sender_id===u?m.recipient_id:m.sender_id;
+   if(!map.has(id))map.set(id,m);
+   if(person?.id===id)byId.set(id,person)
+  }
+  const ids=[...map.keys()],missing=ids.filter(id=>!byId.has(id));
+  while(missing.length){
+   const r=await sb.from('nex_profiles').select(columns).in('id',missing.splice(0,80));
+   if(g!==generation)return;
+   if(r.error)throw r.error;
+   for(const p of r.data)byId.set(p.id,p)
+  }
+  if(full)profileStamp=Date.now();
 if(peer&&byId.has(peer.id)){
  const next=byId.get(peer.id);
- if(JSON.stringify(next)!==JSON.stringify(peer)){
+ if(peer!==next&&JSON.stringify(next)!==JSON.stringify(peer)){
  peer=next;$('#peer-avatar').innerHTML=avatarInner(peer);setProfileColor($('#peer-avatar'),avatarColor(peer));$('#peer-name').innerHTML=esc(peer.display_name)+verified(peer);$('#peer-username').textContent=peer.is_official?'Официальный аккаунт NEX':peer.status_text||'@'+peer.username}
 }
 const contactsChanged=chats.map(x=>x.person.id).join()!==ids.join();
@@ -1612,7 +1664,7 @@ async function onIncoming(m,kind){
  else incoming(name,preview(m),()=>{if(p.data)openPeer(p.data)});
 }
 
-function clearChats(){forgetMedia();calls.stop();liveReady=false;endSpeech();storedOpens.clear();revealed.clear();resetFolders();onlinePeople.clear();prefsByThread.clear();shownProfile=null;profileRun++;feedRows=[];pickedMembers.clear();clearTimeout(storyTimer);leaveThread();closeStickers();searchSeq++;clearTimeout(searchTimer);directory.clear();$('#people-results').replaceChildren();
+function clearChats(){profileStamp=0;forgetMedia();calls.stop();liveReady=false;endSpeech();storedOpens.clear();revealed.clear();resetFolders();onlinePeople.clear();prefsByThread.clear();shownProfile=null;profileRun++;feedRows=[];pickedMembers.clear();clearTimeout(storyTimer);leaveThread();closeStickers();searchSeq++;clearTimeout(searchTimer);directory.clear();$('#people-results').replaceChildren();
  previousDM=previousRooms='';
  peer=null;activeRoom=null;rooms=[];roomLast.clear();roomRefreshing=false;found=null;chats=[];lastRender='';refreshing=false;seenIncoming.clear();
  root.classList.remove('dm-mode','in-chat');
@@ -1701,6 +1753,7 @@ async function currentSession(){const r=await sb.auth.getSession();if(r.error)th
 function hasSessionHint(){try{return !!localStorage.getItem('sb-gngipfezkloewlwmpqer-auth-token')}catch{return false}}
 async function boot(){
  try{
+  prepareConnection(KEY);
   if(!hasSessionHint()&&!location.hash&&!location.search.includes('code='))welcome();
   const {createClient}=await import('./vendor/supabase-js.js?v=130');
   sb=createClient(URL_BASE,KEY,{global:{fetch:nexFetch},auth:{storageKey:'sb-gngipfezkloewlwmpqer-auth-token',storage:window.localStorage,flowType:'pkce',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
@@ -1965,7 +2018,12 @@ async function transmit(c,msg,opt={}){
 }
 const fullDate=value=>new Date(value).toLocaleString(locale(),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 const sendForm=$('#message-form');
-attachMenu(sendForm.querySelector('.send-btn'),opt=>{
+const sendButton=sendForm.querySelector('.send-btn');
+// Keep the keyboard and viewport in place on a normal send. Do not steal focus on keyboard navigation.
+for(const type of ['pointerdown','mousedown'])sendButton.addEventListener(type,event=>{
+ if(event.button===0&&document.activeElement===$('#message-body'))event.preventDefault()
+});
+attachMenu(sendButton,opt=>{
  if(busy||!thread()||!$('#message-body').value.trim())return;
  sendForm.optionsToSend=opt;sendForm.requestSubmit();sendForm.optionsToSend=null
 });

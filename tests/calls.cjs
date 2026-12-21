@@ -2,7 +2,7 @@ const {chromium}=require('playwright-core'),fs=require('fs'),assert=require('nod
 const path=require('path');
 (async()=>{
  const srv=http.createServer((req,res)=>{
- let f=decodeURI(req.url.split('?')[0]);
+ let f=decodeURI(req.url.split('?')[0]);if(f==='/favicon.ico'){res.writeHead(204);return res.end()}
  res.setHeader('content-type','text/javascript');
  if(f==='/'){res.setHeader('content-type','text/html');return res.end('<!doctype html><meta charset=utf-8><title>NEX</title><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/pulse.css"><link rel="stylesheet" href="/flow.css"><body></body>')}
  const file='.'+f;if(!/^\/[a-z]+\.(js|css)$/.test(f)||!fs.existsSync(file)){res.writeHead(404);return res.end()}

@@ -1,6 +1,6 @@
 // The official channel is loaded from Supabase after authentication.
 // No browser-side content or role can grant publishing permission.
-export const channel={id:'nex-official',name:'NEX',verified:true,description:'Официальный канал мессенджера NEX. Здесь будут публиковаться новости, обновления и анонсы.'};
+export const channel={id:'nex-official',name:'NEX NEWS',verified:true,description:'Официальный канал мессенджера NEX. Здесь будут публиковаться новости, обновления и анонсы.'};
 export const posts=[];
 export function replacePosts(rows){
   posts.splice(0,posts.length,...rows.map(p=>({id:String(p.id),title:p.title||'',body:p.body,gallery_size:p.gallery_size||0,photo_version:p.photo_version,art:p.art===true,created_at:p.created_at,date:new Date(p.created_at).toLocaleDateString('sv-SE')})));

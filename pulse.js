@@ -37,7 +37,7 @@ export function attachMenu(btn,fire,canHide=true){
  let timer,x,y,block=false;
  function menu(){
   clearTimeout(timer);
-  if(!btn.isConnected||btn.disabled||document.querySelector('.send-options'))return;
+  if(!btn.isConnected||btn.disabled||btn.closest('.is-editing')||document.querySelector('.send-options'))return;
   block=true;
   const actions=[...(canHide?[['eye','Скрыть и отправить']]:[]),['clock','Отправить позже'],['send','Отправить сейчас']];
   const d=popup('Отправка','<div class="send-options">'+actions.map(([key,label])=>'<button type="button" data-send-mode="'+key+'">'+line(key)+label+'</button>').join('')+'</div>');
@@ -101,17 +101,28 @@ export function keepLatest(box,contents){
 }
 export function mobileViewport(tail){
  const vv=window.visualViewport,app=$('#app');if(!vv)return;
- const adjust=()=>{
-  const writing=app.classList.contains('dm-mode')&&document.activeElement?.id==='message-body'&&matchMedia('(pointer:coarse)').matches;
-  if(!writing||vv.scale>1.1){app.classList.remove('typing-mode');return}
-  app.style.setProperty('--view-h',Math.round(vv.height)+'px');
-  app.style.setProperty('--view-y',Math.max(0,Math.round(vv.offsetTop))+'px');
-  app.classList.add('typing-mode');
-  tail.settle()
- };
+ let frame,writing=false,rest=vv.height;
+ function measure(){
+  frame=0;
+  const focus=app.classList.contains('dm-mode')&&document.activeElement?.id==='message-body'&&matchMedia('(pointer:coarse)').matches;
+  if(!writing&&!focus)rest=vv.height;
+  const smaller=Math.max(innerHeight,rest)-vv.height>95;
+  if(vv.scale>1.08||!smaller||(!focus&&!writing)||!app.classList.contains('dm-mode')){
+   if(writing){app.classList.remove('typing-mode');writing=false;tail.settle()}
+   if(!focus)rest=vv.height;
+   return
+  }
+  writing=true;
+  const height=Math.round(vv.height),top=Math.max(0,Math.round(vv.offsetTop));
+  app.style.setProperty('--view-h',height+'px');app.style.setProperty('--view-y',top+'px');
+  if(!app.classList.contains('typing-mode'))app.classList.add('typing-mode');tail.settle()
+ }
+ const adjust=()=>{if(!frame)frame=requestAnimationFrame(measure)};
  for(const name of ['resize','scroll'])vv.addEventListener(name,adjust,{passive:true});
- document.addEventListener('focusin',adjust);document.addEventListener('focusout',()=>requestAnimationFrame(adjust));
- window.addEventListener('resize',adjust)
+ window.addEventListener('resize',adjust);
+ window.addEventListener('orientationchange',()=>{rest=0;adjust()});
+ document.addEventListener('focusin',adjust);document.addEventListener('focusout',()=>{adjust();setTimeout(adjust,360)});
+ new MutationObserver(adjust).observe(app,{attributes:true,attributeFilter:['class']})
 }
 export function lightbox(sources,index=0,caption=''){
  if(!sources.length)return;

@@ -1,11 +1,11 @@
-import {flow} from './flow.js?v=130';
+import {flow} from './flow.js?v=140';
 const defaultPrefs={sound:true,vibrate:true,popups:true,preview:true};
 export function notificationPrefs(){
  try{return {...defaultPrefs,...JSON.parse(localStorage.getItem('nex.notifications.v1')||'{}')}}catch{return {...defaultPrefs}}
 }
 export function saveNotificationPrefs(p){try{localStorage.setItem('nex.notifications.v1',JSON.stringify(p));navigator.serviceWorker?.controller?.postMessage({type:'preferences',vibrate:p.vibrate,sound:p.sound})}catch{}}
 let context,primed=false;
-function unlockSound(){
+export function unlockSound(){
  try{
   const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
   if(!context||context.state==='closed'){context=new AC();primed=false}
@@ -15,6 +15,7 @@ function unlockSound(){
    source.buffer=buffer;source.connect(context.destination);source.start(0);
    primed=context.state==='running'
   }
+  return context
  }catch{}
 }
 for(const name of ['pointerdown','pointerup','touchend','click','keydown'])document.addEventListener(name,unlockSound,{passive:true,capture:true});
@@ -70,7 +71,7 @@ export async function syncPushPrefs(call,prefs){
 }
 export function randomHex(n){return Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>x.toString(16).padStart(2,'0')).join('')}
 export async function qrImage(value){
- const lib=await import('./vendor/qr.js?v=130');
+ const lib=await import('./vendor/qr.js?v=140');
  const q=lib.default||lib;
  return q.toDataURL(value,{width:240,margin:2,errorCorrectionLevel:'M',color:{dark:'#111827',light:'#ffffff'}});
 }

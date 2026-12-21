@@ -1,6 +1,6 @@
 import {nexFetch,backupMode,switchRoute,prepareConnection} from './network.js?v=140';
 import {calls} from './calls.js?v=140';
-import {flow,extraPanel,applyFlow,roundPlayer,addTranscript,shutdownMedia,endSpeech,renewMotion} from './flow.js?v=140';
+import {flow,extraPanel,rangeControl,applyFlow,roundPlayer,addTranscript,shutdownMedia,endSpeech,renewMotion} from './flow.js?v=140';
 import {attachMenu,highlighted,keepLatest,line,lightbox,mobileViewport,popup} from './pulse.js?v=140';
 import {locale,t as ui} from './languages.js?v=140';
 import {sym,selectMedia,closePicker,forgetMedia,hint,lens,deviceInfo,recorderOptions} from './capture.js?v=140';
@@ -118,7 +118,7 @@ function welcome(){
  });
 }
 $('#gate-content').addEventListener('pointermove',e=>{
- const pal=$('.welcome-pal');
+ const pal=$('.welcome-pal,.register-bot');
  if(!pal||e.pointerType==='touch'||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
  const r=pal.getBoundingClientRect();
  const x=Math.max(-1,Math.min(1,(e.clientX-r.left-r.width/2)/130));
@@ -132,7 +132,7 @@ $('#gate-content').addEventListener('pointerleave',()=>{
 }); 
 
 function auth(mode='login',prefill=''){qrRun++;
- if(mode==='signup')modal('Создать аккаунт','<p class="gate-copy">Бесплатная регистрация · <button type="button" data-legal="offer">Проект оферты</button></p><form id="nex-signup">'+field('Имя','display_name','text','maxlength="60" autocomplete="nickname" placeholder="Как вас зовут"')+idField()+field('Электронная почта','email','email',authEmail)+field('Пароль','password','password','minlength="8" autocomplete="new-password"')+field('Повторите пароль','confirm','password','minlength="8" autocomplete="new-password"')+submit('Зарегистрироваться')+'</form>'+alt('login','Уже есть аккаунт? Войти'));
+ if(mode==='signup')modal('Создать аккаунт','<div class="register-bot" aria-hidden="true">'+stickerArt(0,0,true)+'</div><p class="gate-copy">Бесплатная регистрация · <button type="button" data-legal="offer">Проект оферты</button></p><form id="nex-signup">'+field('Имя','display_name','text','maxlength="60" autocomplete="nickname" placeholder="Как вас зовут"')+idField()+field('Электронная почта','email','email',authEmail)+field('Пароль','password','password','minlength="8" autocomplete="new-password"')+field('Повторите пароль','confirm','password','minlength="8" autocomplete="new-password"')+submit('Зарегистрироваться')+'</form>'+alt('login','Уже есть аккаунт? Войти'));
  else if(mode==='reset')modal('Восстановление пароля','<form id="nex-reset">'+field('Электронная почта','email','email',authEmail)+submit('Отправить ссылку')+'</form>'+alt('login','Вернуться ко входу'));
  else modal('Войти в NEX','<p class="gate-copy">Введите почту и пароль своего аккаунта.</p><form id="nex-login">'+field('Электронная почта','email','email',authEmail+' value="'+esc(prefill)+'"')+field('Пароль','password','password','autocomplete="current-password"')+submit('Войти')+'</form>'+alt('signup','Создать аккаунт')+alt('recover','Забыли пароль?')+(handheld()?'':alt('qr','Вход по QR-коду')));
 }
@@ -260,29 +260,96 @@ async function feedPhoto(x){
 }
 let storySrc;
 function clearStory(){
+ storyCancel?.();storyCancel=null;
  clearTimeout(storyTimer);
  if(storySrc){URL.revokeObjectURL(storySrc);storySrc=null}
  const player=$('.story-view video');if(player)player.pause();
  const preview=$('#story-video');if(preview?.src){preview.pause();URL.revokeObjectURL(preview.src)}
 }
 const storyBucket=()=>sb.storage.from('nex-stories');
+let storyCancel;
 async function storyView(id){
  const stories=feedRows.filter(x=>x.story&&Date.now()-Date.parse(x.created_at)<86400000),i=stories.findIndex(x=>x.id===id),x=stories[i];
- if(!x)return showProfile(shownProfile);
- modal('История','<div class="story-view" '+colorAttr(shownProfile)+'>'+(x.clip?'':'<div class="story-progress"></div>')+'<strong>@'+esc(shownProfile.username)+'</strong><p>'+esc(x.body)+'</p></div><div class="publish-actions"><button data-social="return">В профиль</button>'+(x.author===user.id?'<button data-drop="'+id+'">Удалить</button>':'')+(stories[i+1]?'<button data-story="'+stories[i+1].id+'">Дальше</button>':'')+'</div>');
- const el=$('.story-view');
- const next=()=>{if(el.isConnected&&dialog.open)stories[i+1]?storyView(stories[i+1].id):showProfile(shownProfile)};
- if(x.clip){
-  const player=document.createElement('video');player.playsInline=true;player.controls=true;player.autoplay=true;
-  el.classList.add('has-clip');el.querySelector('p').before(player);
-  const r=await storyBucket().download(x.author+'/'+x.clip);
-  if(!el.isConnected||!dialog.open)return;
-  if(r.error){player.replaceWith('Видео недоступно');return}
-  player.onended=next;player.src=storySrc=URL.createObjectURL(r.data);player.play().catch(()=>{});return
+ if(!x||!shownProfile)return;
+ const owner=shownProfile;
+ modal('История','<section class="story-view immersive" '+colorAttr(owner)+'>'+
+  '<div class="story-bed"></div><div class="story-bars">'+stories.map((_,j)=>'<i><b style="transform:scaleX('+(j<i?1:0)+')"></b></i>').join('')+'</div>'+
+  '<header><button class="story-by" data-social="return">'+avatar(owner)+'<span><strong>'+esc(owner.display_name)+'</strong><small>@'+esc(owner.username)+' · '+esc(clock(x.created_at))+'</small></span></button>'+
+  (x.clip?'<button class="story-mute" aria-label="Включить звук">Звук</button>':'')+'<button class="story-pause" aria-label="Пауза">Ⅱ</button></header>'+
+  '<button class="story-tap prev" aria-label="Предыдущая история"></button><button class="story-tap next" aria-label="Следующая история"></button>'+
+  '<div class="story-description"><p>'+esc(x.body)+'</p>'+(x.author===user.id?'<button data-drop="'+esc(id)+'" aria-label="Удалить историю">'+line('bin')+'</button>':'')+'</div></section>');
+ const el=$('.story-view'),bar=el.querySelectorAll('.story-bars b')[i],visible=()=>el.isConnected&&dialog.open;
+ const close=$('#account-content .modal-head [data-nex=close]');close.classList.add('story-x');el.querySelector('header').append(close);
+ const pause=el.querySelector('.story-pause'),mute=el.querySelector('.story-mute'),bed=el.querySelector('.story-bed');
+ let player,paused=false,holding=false,loaded=false,time=0,last=0,frame,closed=false,ended=false;
+ const move=step=>{
+  if(!visible())return;
+  const target=stories[i+step];if(target)storyView(target.id);
+  else if(step<0)storyView(id);else dialog.close()
+ };
+ function update(){
+  if(!visible()||closed)return;
+  const stopped=paused||holding||document.hidden;
+  if(player&&loaded){
+   if(stopped)player.pause();else if(player.paused)player.play().catch(()=>{if(!visible()||holding||document.hidden||paused)return;paused=true;update()})
+  }
+  pause.innerHTML='<svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true" fill="currentColor"><path d="'+(paused?'M6 4v16l14-8z':'M6 4h4v16H6zM14 4h4v16h-4z')+'"/></svg>';pause.ariaLabel=paused?'Воспроизвести':'Пауза';last=performance.now();
+  cancelAnimationFrame(frame);if(loaded&&!stopped)frame=requestAnimationFrame(tick)
  }
- if(x.has_photo){const photo=await feedPhoto(x);if(!el.isConnected)return;if(photo)el.style.backgroundImage='linear-gradient(#0005,transparent,#0009),url("'+photo+'")'}
- storyTimer=setTimeout(next,8000)
+ function tick(now){
+  if(!visible()||closed||paused||holding)return;
+  time+=Math.min(150,now-last);last=now;
+  const portion=player?(player.ended?1:player.currentTime/(Number.isFinite(player.duration)?player.duration:60)):time/8500;
+  bar.style.transform='scaleX('+Math.min(1,portion)+')';
+  if(portion>=1){
+   if(flow.autoStory)return move(1);
+   paused=ended=true;update();return
+  }
+  frame=requestAnimationFrame(tick)
+ }
+ pause.onclick=()=>{if(ended){if(player)player.currentTime=0;time=0;ended=false}paused=!paused;update()};
+ for(const b of el.querySelectorAll('.story-tap')){
+  const step=b.classList.contains('prev')?-1:1;
+  let down;
+  b.onpointerdown=e=>{down={y:e.clientY,x:e.clientX,at:performance.now()};holding=true;b.setPointerCapture(e.pointerId);update()};
+  b.onpointerup=e=>{
+   if(!down)return;
+   const {y,x,at}=down;down=null;holding=false;
+   if(e.clientY-y>70)return dialog.close();
+   if(Math.abs(e.clientX-x)>55)return move(e.clientX>x?-1:1);
+   if(performance.now()-at<320)return move(step);update()
+  };
+  b.onpointercancel=()=>{down=null;holding=false;update()};
+  b.onclick=e=>{if(!e.detail&&e.pointerType!=='touch'&&e.pointerType!=='mouse')move(step)};
+  b.oncontextmenu=e=>e.preventDefault()
+ }
+ const keys=e=>{if(e.key==='ArrowRight')move(1);if(e.key==='ArrowLeft')move(-1)};
+ dialog.addEventListener('keydown',keys);
+ document.addEventListener('visibilitychange',update);
+ storyCancel=()=>{closed=true;cancelAnimationFrame(frame);dialog.removeEventListener('keydown',keys);document.removeEventListener('visibilitychange',update);player?.pause()};
+ const failed=()=>{bed.textContent='Не удалось открыть историю';pause.hidden=true;if(mute)mute.hidden=true};
+ try{
+  if(x.clip){
+   const r=await storyBucket().download(x.author+'/'+x.clip);
+   if(!visible()||closed)return;
+   if(r.error)return failed();
+   player=document.createElement('video');player.playsInline=true;player.muted=player.defaultMuted=true;
+   player.onloadedmetadata=player.onloadeddata=()=>{loaded=true;update()};player.onerror=failed;player.preload='auto';
+   bed.append(player);player.src=storySrc=URL.createObjectURL(r.data);player.load();
+   mute.onclick=()=>{player.muted=!player.muted;mute.textContent=player.muted?'Звук':'Без звука';mute.ariaLabel=player.muted?'Включить звук':'Выключить звук';if(!player.muted){paused=false;update()}};
+   return
+  }
+  if(x.has_photo||x.photo){
+   const photo=await feedPhoto(x);if(!visible()||closed)return;
+   if(!photo)return failed();
+   const img=new Image();img.alt='История';img.src=photo;await img.decode();
+   if(!visible()||closed)return;
+   bed.style.backgroundImage='url("'+photo+'")';bed.append(img)
+  }else el.classList.add('text-story');
+  loaded=true;update()
+ }catch{if(visible()&&!closed)failed()}
 }
+
 function composeFeed(story){
  modal(story?'Новая история':'Новый пост','<form id="nex-feed"><p class="auth-note">'+(story?'Видна всем в NEX в течение 24 часов.':'Появится в профиле для всех пользователей NEX.')+'</p><input type="hidden" name="story" value="'+Number(story)+'"><label class="form-field">Текст<textarea name="body" rows="4" placeholder="Что нового?" maxlength="'+(story?340:3000)+'"></textarea></label><button type="button" class="pick-cover">'+sym(story?'video':'image')+'<span><b>'+(story?'Фото или видео':'Добавить фото')+'</b><small>'+(story?'Камера и галерея · видео до 60 секунд':'Камера и галерея')+'</small></span><i>＋</i></button><img hidden id="feed-preview" class="full-photo" alt=""><video id="story-video" hidden controls playsinline></video><button type="button" class="form-alt" id="remove-attachment" hidden>Убрать вложение</button>'+submit('Опубликовать')+'</form><button class="form-alt" data-social="return">Отмена</button>');
  const form=$('#nex-feed'),img=$('#feed-preview'),vid=$('#story-video'),remove=$('#remove-attachment');
@@ -390,7 +457,19 @@ document.addEventListener('click',async e=>{
 });
 function find(){
  if(!unlocked)return;
- modal('Новый чат','<div class="create-options">'+[['create-group','Новая группа','<circle cx="9" cy="8" r="3"/><path d="M3 20v-1a6 6 0 1 1 12 0v1M16 5a3 3 0 0 1 0 6m2 3q4 1 4 6"/>'],['create-channel','Новый канал','<path d="M3 10v4h5l11 5V5L8 10H3Zm5 0v4m-3 0 2 6h3l-2-6m14-4v4"/>']].map(([key,title,path])=>'<button type="button" class="setting-row" data-nex="'+key+'"><span class="create-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg></span><strong>'+title+'</strong><span>›</span></button>').join('')+'</div>');
+ if(dialog.open)dialog.close();
+ if($('.new-options')){$('.new-options').dismiss();return}
+ const opener=$('.new-chat'),r=opener.getBoundingClientRect(),menu=document.createElement('div');
+ menu.className='new-options';menu.style.top=(r.bottom+6)+'px';menu.style.left=Math.max(8,r.right-264)+'px';
+ menu.innerHTML='<div class="create-options">'+[['saved','Избранное','<path d="M5 4h14v17l-7-5-7 5z"/>'],['create-group','Новая группа','<circle cx="9" cy="8" r="3"/><path d="M3 20v-1a6 6 0 1 1 12 0v1M16 5a3 3 0 0 1 0 6m2 3q4 1 4 6"/>'],['create-channel','Новый канал','<path d="M3 10v4h5l11 5V5L8 10H3Zm5 0v4m-3 0 2 6h3l-2-6m14-4v4"/>']].map(([key,title,path])=>'<button type="button" class="setting-row" data-nex="'+key+'"><span class="create-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg></span><strong>'+title+'</strong><span>›</span></button>').join('')+'</div>';
+ document.body.append(menu);renewMotion(menu);opener.setAttribute('aria-expanded','true');
+ const abort=new AbortController();
+ const close=()=>{opener.setAttribute('aria-expanded','false');menu.remove();abort.abort()};
+ document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target)&&!opener.contains(e.target))close()},{signal:abort.signal});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'){close();opener.focus()}},{signal:abort.signal});
+ window.addEventListener('resize',close,{signal:abort.signal});
+ menu.onclick=e=>{if(e.target.closest('button'))close()};
+ menu.dismiss=close
 }
 let directory=new Map(),searchTimer,searchSeq=0;
 function searchPeople(){
@@ -488,7 +567,7 @@ function renderFolderPanel(){
 window.addEventListener('nex:folders',renderFolderPanel);
 function editFolder(item,pick){
  const g=generation,items=new Set(item?.items||[]);if(pick)items.add(pick);
- const opts=[['nex','NEX', '<img class="person-avatar" alt="" src="./icons/icon.svg">'],
+ const opts=[['nex','NEX NEWS', '<img class="person-avatar" alt="" src="./icons/news.svg?v=140">'],
  ...chats.filter(x=>!getPrefs({k:'dm',t:x.person.id}).cleared||x.last?.created_at>getPrefs({k:'dm',t:x.person.id}).cleared).map(x=>['dm:'+x.person.id,x.person.display_name,avatar(x.person)]),
  ...rooms.map(r=>['room:'+r.id,r.title,roomAvatar(r)])];
  const d=popup(item?'Изменить папку':'Новая папка','<form class="folder-edit"><input class="pulse-search" name="title" maxlength="28" required placeholder="Название папки" autocomplete="off"><div class="folder-checks">'+opts.map(([key,label,photo])=>'<label class="blur-toggle">'+photo+'<span>'+esc(label)+'</span><input type="checkbox" name="items" value="'+esc(key)+'" '+(items.has(key)?'checked':'')+'></label>').join('')+'</div><p role="alert"></p><button class="form-primary" type="submit">Сохранить</button>'+(item?'<button class="form-alt danger" type="button">Удалить папку</button>':'')+'</form>');
@@ -682,7 +761,7 @@ function statusLine(){
  if(visit?.online){line.textContent=ui('в сети');return}
  if(!visit?.visited){line.textContent=peer.status_text||'@'+peer.username;return}
  const date=new Date(visit.visited),n=Math.max(0,Math.floor((Date.now()-date)/60000));
- line.textContent=ui('был(а)')+' '+(!n?ui('только что'):n<=15?new Intl.RelativeTimeFormat(locale()).format(-n,'minute'):date.toLocaleString(locale(),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))
+ line.textContent=ui('был(а)')+' '+(!n?ui('только что'):n<1440?new Intl.RelativeTimeFormat(locale(),{numeric:'always'}).format(n<60?-n:-Math.floor(n/60),n<60?'minute':'hour'):date.toLocaleString(locale(),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))
 }
 window.addEventListener('nex:language',statusLine);
 async function checkVisit(){
@@ -931,10 +1010,14 @@ async function startVoice(touch=null){
  }catch(e){cam?.close();stream?.getTracks().forEach(t=>t.stop());closeStage();hint(e.message==='unsupported'?'Браузер не поддерживает запись.':video?'Проверьте доступ к камере и микрофону.':'Проверьте доступ к микрофону.')}
  finally{requestingMic=false}
 }
-mic.addEventListener('contextmenu',e=>e.preventDefault());
+for(const type of ['contextmenu','selectstart','dragstart']){
+ document.addEventListener(type,e=>{if(gesture||recording||e.target.closest?.('#mic-btn,#voice-bar,#record-stage'))e.preventDefault()},true)
+}
+mic.addEventListener('touchstart',e=>{if(e.cancelable&&e.touches.length===1)e.preventDefault()},{passive:false});
+
 mic.addEventListener('pointerdown',e=>{
  if(e.button!==0||!e.isPrimary||recording||requestingMic||uploading)return;
- e.preventDefault();const p=gesture={id:e.pointerId,x:e.clientX,y:e.clientY,hold:false,locked:false};
+ e.preventDefault();mic.setPointerCapture?.(e.pointerId);const p=gesture={id:e.pointerId,x:e.clientX,y:e.clientY,hold:false,locked:false};
  p.timer=setTimeout(()=>{if(gesture===p){p.hold=true;startVoice(p)}},240)
 });
 document.addEventListener('pointermove',e=>{
@@ -995,7 +1078,7 @@ function hideMenu(){clearTimeout(hold);$('#msg-menu').hidden=true;menuId=null;th
 function showMenu(m,x,y){
  const menu=$('#msg-menu'),own=m.sender_id===user.id;
  threadMenu=null;menuId=m.id;
- const options=[['copy','Копировать'],['forward','Переслать']];if(!$('#private-compose').hidden)options.unshift(['reply','Ответить']);
+ const options=[['copy','Копировать'],['favorite','В избранное'],['forward','Переслать']];if(!$('#private-compose').hidden)options.unshift(['reply','Ответить']);
  if(own&&!m.media&&!isSticker(m.body))options.push(['edit','Изменить']);
  if(m.media)options.push(['save','Скачать']);
  if(!threadRows.has(m.id)&&!m.media)options.unshift(['view','Посмотреть']);
@@ -1026,6 +1109,7 @@ $('#msg-menu').addEventListener('click',async e=>{
  try{
   if(btn.dataset.emoji)return react(m,btn.dataset.emoji);
   switch(btn.dataset.cmd){
+   case 'favorite':await saveMessage(c,m);break;
    case 'reply':setReply(m);break;
    case 'forward':forward(m);break;
    case 'view':modal('Закреплённое сообщение','<div class="private-bubble">'+(textMessage(m.body))+'</div>');break;
@@ -1036,7 +1120,7 @@ $('#msg-menu').addEventListener('click',async e=>{
     if(r.error||!r.data)throw Error();if(current(c))loadThread();break
    }
    case 'delete':confirmErase(m.id,c);break;
-   case 'edit':modal('Изменить сообщение','<form id="nex-edit"><input type="hidden" name="record_id" value="'+m.id+'"><label class="form-field">Текст<textarea name="body" rows="5" required maxlength="4000">'+esc(m.hidden_body||m.body)+'</textarea></label>'+submit('Сохранить')+'</form>');break;
+   case 'edit':beginEdit(m);break;
   }
  }catch{$('#message-status').textContent='Не удалось выполнить действие.'}
 });
@@ -1212,12 +1296,153 @@ async function scanQR(){
    }}scannerFrame=requestAnimationFrame(tick)};scannerFrame=requestAnimationFrame(tick);
  }catch{if(run===scannerRun){stopScanner();const el=$('#scan-status');if(el)el.textContent='Разрешите NEX доступ к камере в настройках браузера и откройте сканер снова.'}}
 }
-function devices(){const d=deviceInfo();modal('Устройства','<div class="device-card"><span>'+d.icon+'</span><div><strong>'+esc(d.platform)+' · '+esc(d.browser)+'</strong><small>Текущее устройство</small></div></div><p class="auth-note">На компьютере откройте вход по QR-коду. Сканируйте код только со своего компьютера. После сканирования введите пароль на ПК.</p>'+(handheld()?'<button class="form-primary" data-nex="scan-qr">Сканировать QR-код</button>':'')+'<button class="setting-row" data-nex="security">Защита аккаунта <span>›</span></button><button class="setting-row danger" data-nex="logout-other">Завершить другие сеансы</button><p class="form-error" id="account-error" role="status"></p>')}
+let sessions=[],sessionCheck=0,reviewSeq=0,releaseTimer;
+function resetPersonal(){
+ reviewSeq++;sessions=[];sessionCheck=0;
+ clearTimeout(releaseTimer);$('.new-options')?.dismiss();
+ $('#login-checks').replaceChildren();delete $('#login-checks').dataset.snapshot;delete $('#channel-row').dataset.logins
+}
+function showRelease(){
+ clearTimeout(releaseTimer);
+ const v=$('.sidebar-footer .version')?.textContent?.trim();
+ if(!unlocked||!v)return;
+ try{if(['never',v].includes(localStorage.getItem('nex.seen.update')))return}catch{}
+ if(document.hidden||busy||issuedCodes||document.querySelector('dialog[open]')||thread()){
+  releaseTimer=setTimeout(showRelease,4000);return
+ }
+ const dlg=popup('Вышла новая версия NEX '+v,'<div class="release-info"><img src="./icons/news.svg?v=140" width="56" alt=""><p>Подробности обновления собрали в NEX NEWS.</p></div><div class="install-note"><strong>Как переустановить NEX на iPhone</strong><p>Если с экрана «Домой» запускается старая версия, сохраните черновики и проверьте, что помните пароль. После переустановки может потребоваться вход.</p><ol><li>Зажмите значок NEX и удалите веб‑приложение с экрана «Домой».</li><li>Откройте <a href="'+REDIRECT+'" target="_blank" rel="noopener">NEX в Safari</a> и нажмите «Поделиться».</li><li>Выберите «На экран Домой» → «Добавить». Откройте NEX с нового значка.</li></ol></div><label class="release-stop"><input type="checkbox">Больше не показывать</label><button class="form-primary">Понятно</button>');
+ dlg.classList.add('release-news');
+ dlg.querySelector('.dismiss').hidden=true;
+ dlg.oncancel=e=>e.preventDefault();
+ dlg.querySelector('.form-primary').onclick=()=>{
+  try{localStorage.setItem('nex.seen.update',dlg.querySelector('input').checked?'never':v)}catch{}
+  dlg.close();
+  if(unlocked&&sessions.some(x=>!x.confirmed))announceLogin()
+ }
+}
+function announceLogin(){
+ const d=sessions.find(x=>!x.confirmed);if(!d||document.hidden||$('.release-news[open]'))return;
+ try{if(localStorage.getItem('nex.login.seen')===d.sid)return;localStorage.setItem('nex.login.seen',d.sid)}catch{}
+ notice('NEX NEWS','Вход выполнен с известного вам устройства?',()=>{$('#channel-row').click();requestAnimationFrame(()=>$('#timeline').scrollTop=$('#timeline').scrollHeight)},{quiet:true})
+}
+function drawLogins(){
+ const unverified=sessions.filter(d=>!d.confirmed);
+ const button=$('#channel-row'),box=$('#login-checks'),timeline=$('#timeline');
+ const wasBottom=timeline.scrollHeight-timeline.scrollTop-timeline.clientHeight<125;
+ if(unverified.length)button.dataset.logins=unverified.length;else delete button.dataset.logins;
+ const card=(d,full)=>{
+  const info=d.here?deviceInfo():deviceInfo(d.agent||'');
+  return '<article class="login-review">'+(full?'<strong>Вход выполнен с известного вам устройства?</strong>':'')+'<div>'+info.icon+'<span><b>'+esc(info.platform)+' · '+esc(info.browser)+'</b><small>'+esc(fullDate(d.started))+(d.here?' · Это устройство':'')+'</small></span></div><footer>'+(d.confirmed?'':'<button data-review="confirm" data-session="'+esc(d.sid)+'">Да, моё устройство</button>')+'<button data-review="end" data-session="'+esc(d.sid)+'">Завершить сеанс</button></footer></article>'
+ };
+ const content=unverified.slice().reverse().map(d=>card(d,true)).join('');
+ if(box.dataset.snapshot!==content){
+  box.dataset.snapshot=content;box.innerHTML=content;
+  if(wasBottom)timeline.scrollTop=timeline.scrollHeight
+ }
+ const devices=$('#other-devices');
+ if(devices)devices.innerHTML=sessions.filter(d=>!d.here).map(d=>card(d,false)).join('')
+}
+async function reviewLogins(decision='list',sid=null){
+ if(!unlocked||!user||document.hidden&&decision==='list')return;
+ const seq=++reviewSeq,g=generation;
+ try{
+  const {data,error}=await sb.rpc('nex_devices',{decision,sid});
+  if(g!==generation||seq!==reviewSeq||!unlocked)return;
+  if(data?.signedOut||error?.code==='42501'&&error.message==='inactive session'){
+   await sb.auth.signOut({scope:'local'}).catch(()=>{});
+   if(g===generation)await syncSession(null);
+   hint('Сеанс завершён');return
+  }
+  if(error||!Array.isArray(data?.sessions))throw Error();
+  sessionCheck=Date.now();sessions=data.sessions;drawLogins();
+  if(decision==='list')announceLogin();else hint(decision==='confirm'?'Устройство подтверждено':'Сеанс завершён')
+ }catch{if(g===generation&&decision!=='list')hint('Не удалось изменить сеанс. Повторите ещё раз.')}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-sessionCheck>8000)reviewLogins()});
+setInterval(()=>{if(Date.now()-sessionCheck>29000)reviewLogins()},32000);
+document.addEventListener('click',e=>{
+ const btn=e.target.closest('[data-review]');if(!btn||!unlocked)return;
+ const sid=btn.dataset.session,d=sessions.find(x=>x.sid===sid);if(!d)return;
+ if(btn.dataset.review==='confirm')return reviewLogins('confirm',sid);
+ const check=popup('Завершить сеанс?','<p class="auth-note">'+(d.here?'Вы выйдете из NEX на этом устройстве.':'На выбранном устройстве потребуется повторный вход.')+'</p><button class="form-primary">Завершить сеанс</button>');
+ check.querySelector('.form-primary').onclick=()=>{check.close();reviewLogins('end',sid)}
+});
+async function saveMessage(c,m){
+ const g=generation,r=await sb.from('nex_saved').insert({[c.k==='dm'?'dm':'room_message']:m.id});
+ if(g!==generation)return;
+ hint(!r.error?'Добавлено в избранное':r.error.code==='23505'?'Уже в избранном':'Не удалось сохранить сообщение')
+}
+async function saved(){
+ modal('Избранное','<section class="bookmarks"><input class="pulse-search" type="search" placeholder="Поиск по избранному"><div class="saved-list" aria-live="polite">Загрузка…</div><form><textarea rows="2" maxlength="4000" placeholder="Заметка для себя" aria-label="Заметка" required></textarea><button type="submit" aria-label="Сохранить заметку">'+line('send')+'</button></form></section>');
+ const wrap=$('.bookmarks'),list=wrap.querySelector('.saved-list'),filter=wrap.querySelector('input'),form=wrap.querySelector('form'),area=wrap.querySelector('textarea'),g=generation;
+ let entries=[],request=0;
+ const draw=()=>{
+  list.replaceChildren();
+  for(const entry of entries){
+   const m=entry.direct||entry.grouped;
+   const body=entry.note||(m?preview(m):'Сообщение недоступно');
+   if(!body.toLowerCase().includes(filter.value.trim().toLowerCase()))continue;
+   const item=document.createElement('article');
+   item.innerHTML='<small>'+esc(fullDate(entry.created_at))+' · '+(entry.note?'Заметка':entry.dm?'Личный чат':'Группа или канал')+'</small><div>'+highlighted(body,filter.value)+'</div><button aria-label="Убрать из избранного">'+line('bin')+'</button>';
+   item.querySelector('button').onclick=async()=>{
+    const check=popup('Убрать из избранного?','<button class="form-primary">'+(entry.note?'Удалить заметку':'Убрать из избранного')+'</button>');
+    check.querySelector('.form-primary').onclick=async()=>{
+     check.close();if(g!==generation)return;
+     const r=await sb.from('nex_saved').delete().eq('id',entry.id);
+     if(r.error)hint('Не удалось удалить');else refreshSaved()
+    }
+   };
+   if(m){
+    const jump=document.createElement('button');jump.className='goto-saved';jump.textContent='К сообщению ›';item.append(jump);
+    jump.onclick=async()=>{
+     const k=entry.dm?'dm':'room',t=entry.dm?(m.sender_id===user.id?m.recipient_id:m.sender_id):m.room_id;
+     await openTarget(k+':'+t);if(g!==generation||!current({k,t}))return;
+     tail.pause();await loadThread();
+     if(!current({k,t}))return;
+     if(!threadRows.has(m.id)){historyLimit=1000;await loadThread()}
+     if(!current({k,t}))return;
+     const row=$('[data-message="'+m.id+'"]');
+     if(!row){hint('Сообщение за пределами текущей истории');return}
+     tail.pause();row.scrollIntoView({block:'center'});renewMotion(row)
+    }
+   }
+   list.append(item)
+  }
+  if(!list.children.length)list.textContent=filter.value?'Совпадений нет':'Здесь будут ваши заметки и сообщения. Зажмите сообщение в чате и выберите «В избранное».'
+ };
+ async function refreshSaved(){
+  const rev=++request;
+  const r=await sb.from('nex_saved').select('id,note,dm,room_message,created_at,direct:nex_messages(*),grouped:nex_room_messages(*)').order('created_at',{ascending:false});
+  if(g!==generation||!wrap.isConnected||request!==rev)return;
+  if(r.error){list.textContent='Не удалось открыть избранное';return}
+  entries=r.data||[];draw()
+ }
+ form.onsubmit=async e=>{
+  e.preventDefault();const note=area.value.trim();if(!note||form.querySelector('button').disabled)return;
+  form.querySelector('button').disabled=true;
+  const r=await sb.from('nex_saved').insert({note});form.querySelector('button').disabled=false;
+  if(g!==generation||!wrap.isConnected)return;
+  if(r.error){hint('Не удалось сохранить заметку');return}
+  if(area.value.trim()===note)area.value='';filter.value='';await refreshSaved();list.scrollTop=0
+ };
+ filter.oninput=draw;await refreshSaved()
+}
+
+function devices(){queueMicrotask(()=>{drawLogins();reviewLogins()});const d=deviceInfo();modal('Устройства','<div class="device-card"><span>'+d.icon+'</span><div><strong>'+esc(d.platform)+' · '+esc(d.browser)+'</strong><small>Текущее устройство</small></div></div><div id="other-devices"></div><p class="auth-note">На компьютере откройте вход по QR-коду. Сканируйте код только со своего компьютера. После сканирования введите пароль на ПК.</p>'+(handheld()?'<button class="form-primary" data-nex="scan-qr">Сканировать QR-код</button>':'')+'<button class="setting-row" data-nex="security">Защита аккаунта <span>›</span></button><button class="setting-row danger" data-nex="logout-other">Завершить другие сеансы</button><p class="form-error" id="account-error" role="status"></p>')}
 
 async function notifications(){
- const p=notificationPrefs();modal('Уведомления и звуки','<div class="settings-section"><label class="switch-row"><span><strong>Звук сообщений</strong><small>Мягкий сигнал нового сообщения</small></span><input type="checkbox" data-notification="sound" '+(p.sound?'checked':'')+'></label><label class="switch-row"><span><strong>Всплывающие уведомления</strong><small>Показывать уведомление в NEX</small></span><input type="checkbox" data-notification="popups" '+(p.popups?'checked':'')+'></label><label class="switch-row"><span><strong>Предпросмотр сообщений</strong><small>Имя отправителя и текст</small></span><input type="checkbox" data-notification="preview" '+(p.preview?'checked':'')+'></label><label class="switch-row"><span><strong>Вибрация</strong><small>'+(typeof navigator.vibrate==='function'?'Короткая в чате, двойная вне чата':'Браузер не поддерживает вибрацию. Для push проверьте настройки телефона.')+'</small></span><input type="checkbox" data-notification="vibrate" '+(p.vibrate?'checked':'')+' '+(typeof navigator.vibrate==='function'?'':'disabled')+'></label><label class="switch-row"><strong>Громкость</strong><input type="range" min="0" max="100" step="1" value="'+flow.volume+'" data-flow="volume"></label><button class="setting-row" data-nex="test-notification">Проверить сигнал <span>›</span></button></div><div class="settings-section"><h3>Уведомления устройства</h3><div id="push-status" class="auth-note">Проверяем подписку…</div><button class="form-primary" data-nex="push-on">Включить push-уведомления</button><button class="form-alt" data-nex="push-off">Отключить на этом устройстве</button><p class="auth-note">На iPhone: Safari → Поделиться → На экран «Домой». Откройте NEX с иконки и нажмите «Включить push-уведомления».</p></div><p class="form-error" id="account-error" role="status"></p>');
- try{const s=await activeSubscription();if($('#push-status'))$('#push-status').textContent=s?'Уведомления устройства включены':pushSupported()?'Уведомления устройства выключены':'Для push установите NEX на главный экран iPhone.'}catch{if($('#push-status'))$('#push-status').textContent='Не удалось проверить подписку.'}
- try{await callPush('key');if($('#push-status'))$('#push-status').textContent+=' · сервер готов'}catch{if($('#push-status'))$('#push-status').textContent+=' · сервер push недоступен'}
+ const p=notificationPrefs();modal('Уведомления и звуки','<div class="settings-section"><label class="switch-row"><span><strong>Звук сообщений</strong><small>Мягкий сигнал нового сообщения</small></span><input type="checkbox" data-notification="sound" '+(p.sound?'checked':'')+'></label><label class="switch-row"><span><strong>Всплывающие уведомления</strong><small>Показывать уведомление в NEX</small></span><input type="checkbox" data-notification="popups" '+(p.popups?'checked':'')+'></label><label class="switch-row"><span><strong>Предпросмотр сообщений</strong><small>Имя отправителя и текст</small></span><input type="checkbox" data-notification="preview" '+(p.preview?'checked':'')+'></label><label class="switch-row"><span><strong>Вибрация</strong><small>'+(typeof navigator.vibrate==='function'?'Короткая в чате, двойная вне чата':'Браузер не поддерживает вибрацию. Для push проверьте настройки телефона.')+'</small></span><input type="checkbox" data-notification="vibrate" '+(p.vibrate?'checked':'')+' '+(typeof navigator.vibrate==='function'?'':'disabled')+'></label>'+rangeControl('volume','Громкость сигналов')+'<button class="setting-row" data-nex="test-notification">Проверить сигнал <span>›</span></button></div><div class="settings-section"><h3>Уведомления устройства</h3><div id="push-status" class="auth-note">Проверяем подписку…</div><button class="form-primary" data-nex="push-on" hidden>Включить push-уведомления</button><button class="form-alt" data-nex="push-off" hidden>Отключить на этом устройстве</button><p hidden class="auth-note push-help">На iPhone откройте Safari → Поделиться → На экран «Домой». Откройте NEX с иконки и нажмите «Включить push-уведомления».</p></div><p class="form-error" id="account-error" role="status"></p>');
+ const status=$('#push-status'),on=$('[data-nex=push-on]'),off=$('[data-nex=push-off]'),help=$('.push-help');
+ try{
+  const s=await activeSubscription();if(!status.isConnected)return;
+  const active=!!s&&window.Notification?.permission==='granted';
+  on.hidden=active||!pushSupported();off.hidden=!s;help.hidden=active||!/iPhone|iPad/.test(navigator.userAgent);
+  status.textContent=active?'Проверяем доставку…':pushSupported()?'Уведомления выключены':'Откройте NEX в браузере с поддержкой уведомлений.';
+  if(active){
+   try{await syncPushPrefs(callPush,p);status.textContent='Уведомления включены и работают'}
+   catch{status.textContent='Подписка есть, но сервер уведомлений не ответил.'}
+  }
+ }catch{status.textContent='Не удалось проверить подписку.';on.hidden=!pushSupported()}
 }
 let officialReady=false,officialSnapshot='',officialRevision=0;
 function canPublish(){return unlocked&&profile?.is_official===true&&profile?.can_publish_official===true}
@@ -1276,7 +1501,7 @@ document.addEventListener('click',e=>{
    }else if(button.dataset.photoFor==='cover'){
     form.coverData=await postImage(file);showCover(form.querySelector('.profile-editor'),form.coverData)
    }else if(button.dataset.photoFor==='official'){
-    if(form.album.length>=20)return;
+    if(form.album.length>=30)return;
     form.album.push(await postImage(file));form.albumDirty=true;previewAlbum(form)
    }else if(avatar){
     const url=await encodeAvatar(file);form.avatarData=url;form.elements.remove_avatar.checked=false;
@@ -1293,7 +1518,7 @@ function officialEditor(id=null){
  if(!canPublish())return;
  const post=id?posts.find(p=>p.id===String(id)):null;
  if(id&&!post)return;
- modal(post?'Редактировать публикацию':'Новая публикация','<div class="official-publish-as"><img src="./icons/icon.svg?v=140" alt=""><span><strong>NEX '+badge('Официальный канал NEX')+'</strong><small>Публикация от имени канала</small></span></div><form id="nex-official-post">'+(post?'<input type="hidden" name="record_id" value="'+esc(post.id)+'">':'')+'<label class="form-field">Заголовок <small>необязательно</small><input type="text" name="title" maxlength="120" placeholder="Например, обновление NEX" value="'+esc(post?.title||'')+'"></label><button type="button" class="pick-cover" data-photo-for="official">'+sym('image')+' Добавить фото</button><div class="album-preview"></div><label class="form-field">Текст публикации<textarea name="body" rows="6" maxlength="8000" placeholder="Расскажите о новостях…">'+esc(post?.body||'')+'</textarea></label><p class="auth-note">Запись увидят все зарегистрированные пользователи мессенджера.</p>'+submit(post?'Сохранить изменения':'Опубликовать')+'</form>'+alt('close','Отмена'));
+ modal(post?'Редактировать публикацию':'Новая публикация','<div class="official-publish-as"><img src="./icons/news.svg?v=140" alt=""><span><strong>NEX NEWS '+badge('Официальный канал NEX')+'</strong><small>Публикация от имени канала</small></span></div><form id="nex-official-post">'+(post?'<input type="hidden" name="record_id" value="'+esc(post.id)+'">':'')+'<label class="form-field">Заголовок <small>необязательно</small><input type="text" name="title" maxlength="120" placeholder="Например, обновление NEX" value="'+esc(post?.title||'')+'"></label><button type="button" class="pick-cover" data-photo-for="official">'+sym('image')+' Добавить фото</button><div class="album-preview"></div><label class="form-field">Текст публикации<textarea name="body" rows="6" maxlength="12000" placeholder="Расскажите о новостях…">'+esc(post?.body||'')+'</textarea></label><p class="auth-note">Запись увидят все зарегистрированные пользователи мессенджера.</p>'+submit(post?'Сохранить изменения':'Опубликовать')+'</form>'+alt('close','Отмена'));
  albumEditor(post)
 }
 function officialDelete(id){
@@ -1321,6 +1546,7 @@ async function refreshRooms(){
 
 let pickedMembers=new Map(),roomDraft=null;
 const pathsSocial={
+ favorite:'M5 4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17l-7-5-7 5z',
  edit:'M4 20l5-1L21 7l-4-4L5 15zM14 6l4 4',copy:'M9 9h12v12H9zM5 15H3V3h12v2',
  forward:'M3 19q2-6 10-6v5l8-8-8-7v5Q3 8 3 19Z',reply:'M21 19q-2-6-10-6v5l-8-8 8-7v5q10 0 10 11Z',
  pin:'M8 3h8l-1 7 4 5H5l4-5zM12 15v7',delete:'M3 6h18M9 6V3h6v3m-9 0 1 15h10l1-15M10 10v7m4-7v7',
@@ -1489,7 +1715,25 @@ function quote(m){
  const orig=threadRows.get(m.reply_id);
  return (m.forwarded?'<small class="forwarded">Пересланное сообщение</small>':'')+(m.reply_id?'<button class="quote" data-jump="'+m.reply_id+'">'+esc(orig?preview(orig).slice(0,120):'Исходное сообщение недоступно')+'</button>':'')
 }
+let editing=null;
+function beginEdit(m){
+ if(!thread()||m.sender_id!==user.id||m.media)return;
+ const input=$('#message-body'),bar=$('#reply-bar');
+ setReply(null);closeStickers();editing={record:m,draft:input.value};
+ input.value=m.hidden_body||m.body;bar.hidden=false;
+ $('#message-form').classList.add('is-editing');
+ bar.querySelector('b').textContent='Правка';
+ bar.querySelector('span').textContent=preview(m);
+ sendButton.ariaLabel='Сохранить изменения';
+ input.focus({preventScroll:true});input.setSelectionRange(input.value.length,input.value.length);
+ renewMotion(bar)
+}
 function setReply(m){
+ if(editing){
+  $('#message-body').value=editing.draft;editing=null;
+  $('#message-form').classList.remove('is-editing');sendButton.ariaLabel='Отправить';
+  $('#reply-bar b').textContent='Ответ'
+ }
  replyTo=m;const el=$('#reply-bar');el.hidden=!m;
  if(m){el.querySelector('span').textContent=preview(m);$('#message-body').focus({preventScroll:true})}
 }
@@ -1664,7 +1908,7 @@ async function onIncoming(m,kind){
  else incoming(name,preview(m),()=>{if(p.data)openPeer(p.data)});
 }
 
-function clearChats(){profileStamp=0;forgetMedia();calls.stop();liveReady=false;endSpeech();storedOpens.clear();revealed.clear();resetFolders();onlinePeople.clear();prefsByThread.clear();shownProfile=null;profileRun++;feedRows=[];pickedMembers.clear();clearTimeout(storyTimer);leaveThread();closeStickers();searchSeq++;clearTimeout(searchTimer);directory.clear();$('#people-results').replaceChildren();
+function clearChats(){resetPersonal();profileStamp=0;forgetMedia();calls.stop();liveReady=false;endSpeech();storedOpens.clear();revealed.clear();resetFolders();onlinePeople.clear();prefsByThread.clear();shownProfile=null;profileRun++;feedRows=[];pickedMembers.clear();clearTimeout(storyTimer);leaveThread();closeStickers();searchSeq++;clearTimeout(searchTimer);directory.clear();$('#people-results').replaceChildren();
  previousDM=previousRooms='';
  peer=null;activeRoom=null;rooms=[];roomLast.clear();roomRefreshing=false;found=null;chats=[];lastRender='';refreshing=false;seenIncoming.clear();
  root.classList.remove('dm-mode','in-chat');
@@ -1718,7 +1962,7 @@ async function syncSession(session){
    const known=chats.find(x=>x.person.id===caller);
    return known?.person||(await sb.from('nex_profiles').select('id,display_name,avatar_url').eq('id',caller).maybeSingle()).data
   },()=>chats.map(x=>x.person));
-  pulse();
+  pulse();reviewLogins();releaseTimer=setTimeout(showRelease,1150);
   channel=sb.channel('nex-'+id+'-'+g)
     .on('postgres_changes',{event:'*',schema:'public',table:'nex_folders'},()=>{if(g===generation)loadFolders()})
     .on('postgres_changes',{event:'*',schema:'public',table:'nex_call_events',filter:'actor=eq.'+id},p=>{if(g===generation)calls.receive(p.new)})
@@ -1801,6 +2045,7 @@ document.addEventListener('click',async e=>{
    case'official-delete':officialDelete(b.dataset.id);break;
    case'official-refresh':await refreshOfficialPosts();break;
    case'peer-info':if(activeRoom)await roomInfo();else if(peer)showProfile(peer);break;
+   case'saved':await saved();break;
    case'find':find();break;
    case'close':
     if(issuedCodes)return;
@@ -1817,7 +2062,7 @@ document.addEventListener('click',async e=>{
    case'copy-codes':if(issuedCodes)await navigator.clipboard.writeText(issuedCodes.join('\n'));break;
    case'ack-codes':issuedCodes=null;dialog.classList.remove('codes-open');dialog.close();await showPairOrTarget();break;
    case'devices':devices();break;
-   case'logout-other':{const r=await sb.auth.signOut({scope:'others'});if(r.error)throw r.error;error('Другие сеансы завершены');break}
+   case'logout-other':{const r=await sb.auth.signOut({scope:'others'});if(r.error)throw r.error;reviewLogins();hint('Другие сеансы завершены');break}
    case'notifications':await notifications();break;
    case'test-notification':{const ok=await playTone();hint(!notificationPrefs().sound?'Звук выключен в NEX':ok?'Проверка звука · NEX':'Браузер приостановил звук. Коснитесь экрана и повторите.');break}
    case'push-on':try{await enablePush(callPush,notificationPrefs());pulse();await notifications()}catch(e){error(e.message||'Не удалось включить уведомления.')}break;
@@ -1885,12 +2130,6 @@ document.addEventListener('submit',async e=>{
    if(r.error)throw r.error;
    if(r.data.clip)await storyBucket().remove([user.id+'/'+r.data.clip]);
    loadStories();account()
-  }else if(formId==='nex-edit'){
-   const c=thread(),body=String(d.get('body')||'').trim();
-   if(!body){error('Введите текст');return}
-   const r=await sb.from(msgTable(c)).update(threadRows.get(d.get('record_id'))?.hidden_body?{hidden_body:body}:{body}).eq('id',d.get('record_id')).eq('sender_id',user.id).select('id').single();
-   if(r.error)throw r.error;
-   dialog.close();c.k==='dm'?refresh():refreshRooms()
   }else if(formId==='nex-erase'){
    const room=d.get('kind')==='room',id=d.get('record_id');
    const del=sb.from(room?'nex_room_messages':'nex_messages').delete().eq('id',id);
@@ -1985,6 +2224,13 @@ document.addEventListener('submit',async e=>{
   }else if(formId==='message-form'){
    const p=peer,u=user,room=activeRoom,body=$('#message-body').value.trim();if((!p&&!room)||!u||!profile||!body)return;signal(null);
    const c=thread(),opt=form.optionsToSend||{};form.optionsToSend=null;
+   if(editing){
+    const currentEdit=editing,m=currentEdit.record;
+    const r=await sb.from(msgTable(c)).update(m.hidden_body?{hidden_body:body}:{body}).eq('id',m.id).eq('sender_id',u.id).select('id').single();
+    if(r.error)throw r.error;
+    if(current(c)&&editing===currentEdit){setReply(null);await loadThread();hint('Изменения сохранены')}
+    room?refreshRooms():refresh();return
+   }
    const msg={id:crypto.randomUUID(),body,reply_id:replyTo?.id||null,[room?'room_id':'recipient_id']:c.t};
    const r=await transmit(c,msg,opt);if(r.error)throw r.error;
    if(current(c)&&user?.id===u.id){
@@ -2002,7 +2248,7 @@ dialog.addEventListener('click',e=>{if(e.target===dialog&&dialog.parentElement==
 dialog.addEventListener('cancel',e=>{if(enrollment||issuedCodes)e.preventDefault()});
 dialog.addEventListener('close',()=>{if(!dialog.open){clearStory();stopScanner();$('#account-content').textContent='';if(dialog.parentElement!==document.body)document.body.append(dialog)}});
 window.addEventListener('popstate',()=>{if((peer||activeRoom)&&location.hash!=='#dm')closePeer()});
-$('#message-body').addEventListener('keydown',e=>{if(flow.enter&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&matchMedia('(pointer:fine)').matches){e.preventDefault();$('#message-form').requestSubmit()}});
+$('#message-body').addEventListener('keydown',e=>{if(editing&&e.key==='Escape'){setReply(null);return}if(flow.enter&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&matchMedia('(pointer:fine)').matches){e.preventDefault();$('#message-form').requestSubmit()}});
 document.addEventListener('change',e=>{const name=e.target.dataset.notification;if(!name)return;const prefs=notificationPrefs();prefs[name]=e.target.checked;saveNotificationPrefs(prefs);if(name==='preview')syncPushPrefs(callPush,prefs).catch(()=>{})});
 navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.type==='nex-open'&&typeof e.data.target==='string'){if(unlocked)openTarget(e.data.target);else pendingTarget=e.data.target}});
 document.addEventListener('change',async e=>{
@@ -2271,7 +2517,7 @@ function previewAlbum(form){
   if(button){form.album.splice(Number(button.dataset.remove),1);form.albumDirty=true;previewAlbum(form)}
   else if(e.target.tagName==='IMG')lightbox(form.album,form.album.indexOf(e.target.src))
  };
- form.querySelector('[data-photo-for=official]').disabled=form.album.length>=20
+ form.querySelector('[data-photo-for=official]').disabled=form.album.length>=30
 }
 async function albumEditor(post){
  const form=$('#nex-official-post');form.album=[];

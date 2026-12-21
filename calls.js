@@ -72,7 +72,7 @@ function panel(p,video,incoming,id){
  modal.classList.add('in-call');modal.setAttribute('aria-label','Звонок');
  const $=q=>modal.querySelector(q);
  const s=active={id,video,modal,$,incoming,phase:incoming?'incoming':'preparing',sent:incoming,notes:new Set(),edges:new Map(),members:[],rev:-1,front:true,deadline:Date.now()+52000,other:p.id,sink:'',lastSeen:Date.now()};
- s.name=person=>{$('.call-line strong').textContent=person.display_name;$('.call-line span').innerHTML=avatar(person)};
+ s.name=person=>{$('.call-line strong').textContent=person.display_name||person.name;$('.call-line span').innerHTML=avatar(person)};
  s.name(p);
  s.message=t=>{const el=$('.call-msg');el.textContent=t;el.hidden=false;clearTimeout(s.noteTimer);s.noteTimer=setTimeout(()=>el.hidden=true,3700)};
  s.control=(key,label,icon,fn)=>{
@@ -123,7 +123,9 @@ async function routes(s){
   }
  }
  const media=[...s.edges.values()][0]?.player;
- if(media?.webkitShowPlaybackTargetPicker)option(output,'Открыть меню вывода звука',()=>media.webkitShowPlaybackTargetPicker());
+ if(media?.webkitShowPlaybackTargetPicker)option(output,'Открыть меню вывода звука',()=>{
+  try{media.webkitShowPlaybackTargetPicker()}catch{s.message('Выберите выход звука в Пункте управления')}
+ });
  if(!list.children.length)list.innerHTML='<div class="system-route">'+output+'Громкая связь и Bluetooth</div>'
 }
 async function invite(s){
@@ -140,7 +142,7 @@ async function invite(s){
   list.replaceChildren();
   for(const p of results.values()){
    if(p.id===uid||s.members.some(x=>x.id===p.id)||!(p.display_name+' '+p.username).toLowerCase().includes(q))continue;
-   const b=document.createElement('button');b.innerHTML='<i>'+avatar(p)+'</i><span>'+esc(p.display_name)+'</span>＋';
+   const b=document.createElement('button');b.innerHTML='<i>'+avatar(p)+'</i><span>'+esc(p.display_name)+'</span>'+line('plus');
    b.onclick=async()=>{
     b.disabled=true;
     try{const data=await rpc('invite',s.id,p.id);if(s!==active)return;el.hidden=true;apply(s,data);s.message('Приглашение отправлено')}
@@ -314,7 +316,7 @@ function apply(s,row){
  s.rev=row.rev;s.members=row.people;s.sent=true;
  if(row.links.length){
   silence(s);if(!s.started)s.phase='connecting'
- }else if(s.phase!=='waiting'){s.phase='waiting';ring(s,false)}
+ }else if(s.phase!=='waiting'){s.phase='waiting';s.deadline=Date.now()+52000;ring(s,false)}
  for(const e of s.edges.values())if(!row.links.some(l=>l.id===e.id)){free(e);s.edges.delete(e.id)}
  for(const link of row.links){
   const e=s.edges.get(link.id)||attach(s,link);
@@ -375,7 +377,7 @@ export const calls={
  choose(p){
   if(!uid||!p||active)return;
   const d=popup('Позвонить','<div class="dial-person"><i>'+avatar(p)+'</i><strong>'+esc(p.display_name)+'</strong><small>@'+esc(p.username)+'</small></div><div class="dial-modes"><button data-audio><i>'+phone+'</i>Аудиозвонок</button><button data-video><i>'+cam+'</i>Видеозвонок</button></div>');
-  d.classList.add('dial-card');
+  d.classList.add('dial-card');d.querySelector('.dismiss').blur();
   d.querySelectorAll('.dial-modes button').forEach(b=>b.onclick=()=>{d.close();this.dial(p,b.hasAttribute('data-video'))})
  },icon:phone
 };

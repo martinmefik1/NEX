@@ -1,7 +1,7 @@
 // Inference stays on this device. Remote requests are static engine/model downloads only.
 import {pipeline,env} from './vendor/asr.js?v=140';
 let engine;
-async function load(){
+async function load(precise){
  env.allowLocalModels=false;env.useBrowserCache=true;
  const wasm=env.backends.onnx.wasm;
  wasm.numThreads=1;wasm.proxy=false;
@@ -21,14 +21,24 @@ async function load(){
  if(!resp)throw Error('runtime');
  wasm.wasmPaths=new URL('./vendor/',self.location.href).href; wasm.wasmBinary=await resp.arrayBuffer();
  postMessage({status:'Загружаем модель речи…'});
- return pipeline('automatic-speech-recognition','Xenova/whisper-tiny',{
-  revision:'5332fcc35e32a33b86612b9a57a89be7906102b1',device:'wasm',dtype:'q8'
- })
+ const create=(name,revision)=>pipeline('automatic-speech-recognition','Xenova/whisper-'+name,{revision,device:'wasm',dtype:'q8'});
+ if(precise){
+  try{return await create('small','2d67713f236afa48a18992566e7647f6ca848e13')}
+  catch{postMessage({status:'Открываем стандартную модель…'})}
+ }
+ try{
+  return await create('base','64da57285918e20ea79ea5c88eed7197933abaa8')
+ }catch{
+  postMessage({status:'Открываем компактную модель…'});
+  return create('tiny','5332fcc35e32a33b86612b9a57a89be7906102b1')
+ }
 }
 self.onmessage=async({data})=>{
  try{
-  engine??=await load();postMessage({status:'Распознаём речь…'});
-  const out=await engine(data.audio,{task:'transcribe',language:data.language||'en',chunk_length_s:25,stride_length_s:4,return_timestamps:false});
+  engine??=await load(data.precise);postMessage({status:'Распознаём речь…'});
+  const params={task:'transcribe',chunk_length_s:27,stride_length_s:4,return_timestamps:false,do_sample:false,no_repeat_ngram_size:5};
+  if(data.language&&data.language!=='auto')params.language=data.language;
+  const out=await engine(data.audio,params);
   postMessage({text:out.text})
  }catch(e){postMessage({error:true,reason:e?.message?.slice(0,160)})}
 };

@@ -20,11 +20,11 @@ export function hint(message){
  top.append(node);node.textContent=message;node.hidden=false;clearTimeout(toastTimer);
  toastTimer=setTimeout(()=>{node.hidden=true;node.remove()},2600)
 }
-export function deviceInfo(){
- const u=navigator.userAgent,ipad=/iPad/.test(u)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1);
+export function deviceInfo(agent){
+ const u=agent??navigator.userAgent,ipad=/iPad/.test(u)||(/Macintosh/.test(u)&&agent==null&&navigator.maxTouchPoints>1);
  const platform=ipad?'iPad':/iPhone/.test(u)?'iPhone':/Android/.test(u)?'Android':/Windows/.test(u)?'Windows':/Macintosh/.test(u)?'Mac':/CrOS/.test(u)?'ChromeOS':/Linux/.test(u)?'Linux':'Устройство';
  const browser=[['Яндекс Браузер',/YaBrowser/],['Edge',/Edg(?:iOS|A)?\//],['Firefox',/Firefox|FxiOS/],['Opera',/OPR\//],['Samsung Internet',/SamsungBrowser/],['Chrome',/Chrome|CriOS/],['Safari',/Safari/]].find(x=>x[1].test(u))?.[0]||'Браузер';
- const standalone=navigator.standalone||matchMedia('(display-mode: standalone)').matches;
+ const standalone=agent==null&&(navigator.standalone||matchMedia('(display-mode: standalone)').matches);
  return {platform,browser:standalone?'NEX · PWA':browser,icon:sym(['iPhone','iPad','Android'].includes(platform)?'phone':'pc')}
 }
 export const recorderOptions=video=>{

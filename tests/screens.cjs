@@ -29,10 +29,22 @@ window.uploads=[];
 sb.storage={from:()=>({upload:async(path,blob)=>{window.lastUpload=blob;window.uploads.push({type:blob.type,size:blob.size});return {}}})};
 window.sent=[];
 sb.auth={mfa:{listFactors:async()=>({data:{totp:[]}})}};
+const savedQA=[];
+window.showRelease=showRelease;
+window.reviewQA=()=>{sessions=[{sid:'qa-session',confirmed:false,here:true,started:postTime}];drawLogins()};
+window.checkVisitQA=minutes=>{visit={visited:new Date(Date.now()-minutes*60000).toISOString()};statusLine();return $('#peer-username').textContent};
 const folderQA=[];
 const origFrom=sb.from;
 sb.from=name=>{
  const q=origFrom(name);
+ if(name==='nex_saved'){
+  q.insert=async row=>{savedQA.unshift({id:'s'+savedQA.length,created_at:postTime,...row,direct:threadData.find(m=>m.id===row.dm)});return {}};
+  q.then=resolve=>resolve({data:[...savedQA]});return q
+ }
+ if(name==='nex_messages')q.update=fields=>{
+  let id;
+  return {eq(k,v){if(k==='id')id=v;return this},select(){return this},async single(){const m=threadData.find(x=>x.id===id);Object.assign(m,fields);return {data:{id}}}}
+ };
  if(name==='nex_folders'){
   const single={select(){return this},single:async()=>({data:{id:'qa'}})};
   q.insert=row=>{folderQA.push({...row,id:'qa'});return single};
@@ -62,6 +74,7 @@ const make=async(n,i)=>{
  me.avatar_url=await make(0,0);partner.avatar_url=await make(1,1);
  $('#account-btn').innerHTML=avatar(profile)+'<span>'+esc('@'+profile.username)+'</span>';
  label('Подключено к NEX');renderChats();
+ for(const x of postsQA.filter(x=>x.story)){x.has_photo=true;x.photo=await make(1,1)}
  await loadStories();
 };
 window.incomingQA=onIncoming;
@@ -160,6 +173,11 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
   await b.close();return
  }
  await page.waitForSelector('.wave-toggle');
+ assert.match(await page.evaluate(()=>window.checkVisitQA(60)),/1 час назад/);
+ assert.match(await page.evaluate(()=>window.checkVisitQA(5)),/5 минут назад/);
+ assert.doesNotMatch(await page.evaluate(()=>window.checkVisitQA(1460)),/минут|час/);
+ await page.evaluate(()=>window.resetDialog());
+ await page.waitForSelector('#peer-avatar.present');
  assert(await page.locator('#peer-avatar.present').count());
  await page.waitForSelector('.reactions button');
  await page.waitForFunction(()=>document.querySelector('.wave-info small')?.textContent==='0:07');
@@ -175,6 +193,17 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  await page.locator('[data-cmd=reply]').click();
  assert(await page.locator('#reply-bar').isVisible());
  await page.locator('#reply-bar').click();
+ await page.locator('#message-body').fill('Черновик');
+ const edit=page.locator('[data-message=m3] .private-bubble');
+ await edit.click({button:'right'});await page.locator('[data-cmd=edit]').click();
+ assert.equal(await page.locator('dialog[open]').count(),0);
+ await page.locator('#message-body').fill('Встречаемся у входа?');
+ await page.locator('#message-form.is-editing .send-btn').click();
+ await page.waitForFunction(()=>document.querySelector('#message-body').value==='Черновик');
+ assert((await edit.innerText()).includes('Встречаемся у входа?'));
+ await page.locator('#message-body').fill('');
+ await edit.click({button:'right'});await page.locator('[data-cmd=favorite]').click();
+ console.log('Relative status, inline edit and draft restore passed');
  await page.locator('#peer-name').click();
  await page.waitForSelector('.feed-post');
 
@@ -356,8 +385,18 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  await page.waitForSelector('#stories-bar img');
  await shot('stories');
  await page.locator('[data-author=p1]').click();
- await page.waitForSelector('.story-view');
+ await page.waitForSelector('.story-view .story-bed img');
+ await page.waitForTimeout(360);await shot('reader');
+ assert(await page.locator('.story-view').evaluate(el=>el.clientHeight>innerHeight*.95));
+ await page.locator('.story-pause').click();assert.equal(await page.locator('.story-pause').getAttribute('aria-label'),'Воспроизвести');
+ await page.locator('.story-tap.next').click();await page.waitForSelector('.story-view .story-bed img');
  await page.locator('#account-dialog [aria-label="Закрыть"]').click();
+ await page.evaluate(()=>window.showRelease());
+ await page.waitForSelector('dialog.release-news');
+ await page.locator('dialog.release-news .form-primary').click();
+ await page.evaluate(()=>window.showRelease());
+ await page.waitForSelector('dialog.release-news',{state:'detached'});
+ assert.equal(await page.evaluate(()=>localStorage.getItem('nex.seen.update')),await page.locator('.sidebar-footer .version').innerText());
  await page.evaluate(()=>window.albumsQA());
  await page.locator('#channel-row').click();
  await page.locator('[data-album]').click();
@@ -366,6 +405,8 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  await page.locator('.pulse-dialog .dismiss').click();
  await page.locator('.workspace [data-action=back]').click();
  console.log('Official album pagination passed');
+ await page.evaluate(()=>window.reviewQA());
+ assert.equal(await page.locator('#login-checks button').count(),2);
  await page.locator('.real-chat').click({button:'right'});
  await page.waitForSelector('#msg-menu [data-cmd=pin]');
  await page.keyboard.press('Escape');
@@ -433,6 +474,17 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  assert((await page.locator('.security-status').textContent()).includes('Осталось кодов: 2'));
  await page.locator('#account-dialog [aria-label="Закрыть"]').click();
  await page.locator('[data-nex=find]').click();
+ assert.equal(await page.locator('#account-dialog[open]').count(),0);
+ await page.locator('.new-options [data-nex=saved]').click();
+ await page.waitForSelector('.goto-saved');
+ assert((await page.locator('.saved-list').innerText()).includes('Встречаемся'));
+ await page.locator('.bookmarks textarea').fill('Отправить фотографии после прогулки');
+ await page.locator('.bookmarks form button').click();
+ await page.waitForSelector('.saved-list article:nth-child(2)');
+ await page.waitForTimeout(320);await shot('saved');
+ await page.locator('#account-dialog [aria-label="Закрыть"]').click();
+ console.log('Private login card, update prompt, saved message and note passed');
+ await page.locator('[data-nex=find]').click();
  await page.locator('[data-nex=create-group]').click();
  await pickLocal('[data-photo-for=room]');
  await page.waitForSelector('.room-photo img');
@@ -462,6 +514,10 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  await page.locator('[data-action=flow]').click();
  await page.locator('[data-flow=compact]').check();
  assert.equal(await page.evaluate(()=>document.documentElement.dataset.compact),'true');
+ await page.locator('[data-flow=glass]').uncheck();
+ assert.equal(await page.evaluate(()=>document.documentElement.dataset.glass),'false');
+ await page.locator('[data-flow=glass]').check();
+ await page.locator('[data-flow=speech]').selectOption('ru');
  await shot('options');
  await page.locator('#settings-panel [data-action=settings]').click();
  await page.locator('[data-action=folders]').click();
@@ -484,6 +540,8 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  await page.locator('#account-dialog [aria-label="Назад"]').click();
  await page.locator('[data-nex=notifications]').click();
  await page.waitForSelector('[data-flow=volume]');
+ await page.locator('[data-flow=volume]').fill('36');
+ assert.equal(await page.locator('.volume-control output').innerText(),'36%');
  await page.locator('#account-dialog [aria-label="Назад"]').click();
  console.log('Folder selection / save, volume, password recovery requirement, nested back passed');
  await page.locator('[data-action=appearance]').click();
@@ -511,6 +569,7 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  guest=true;
  await page.goto('https://nex.invalid/?guest=1',{waitUntil:'domcontentloaded'});
  await page.locator('[data-nex=signup]').click();
+ await page.waitForSelector('.register-bot .pal-head');
  await page.locator('[name=display_name]').fill('Проверка');
  await page.waitForTimeout(1200);
  assert.equal(await page.locator('[name=display_name]').inputValue(),'Проверка');

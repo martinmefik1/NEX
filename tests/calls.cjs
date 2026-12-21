@@ -10,7 +10,7 @@ const path=require('path');
  });await new Promise(r=>srv.listen(0,'127.0.0.1',r));
  const b=await chromium.launch({...(process.env.LOCAL?{executablePath:'/tmp/chromium'}:{channel:'chrome'}),args:['--no-sandbox','--allow-loopback-in-peer-connection','--disable-dev-shm-usage','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--autoplay-policy=no-user-gesture-required']});
  const live=process.env.NEX_FIXTURE&&JSON.parse(fs.readFileSync(process.env.NEX_FIXTURE,'utf8'));
- const people=[{id:'a',display_name:'София',username:'sofia'},{id:'b',display_name:'Никита',username:'nikita'},{id:'c',display_name:'Михаил',username:'mihail'}];
+ const people=[{id:'a',display_name:'София',username:'sofia'},{id:'b',display_name:'Никита',username:'nikita'},{id:'c',display_name:'Михаил',username:'mihail'},{id:'d',display_name:'Ольга',username:'olga'}];
  const sessions={},errors=[];let room;
  const snapshot=id=>room?{room:room.id,rev:room.rev,video:room.video,people:room.people,links:room.links.filter(l=>id===l.a||id===l.b).map(l=>({...l,ice:id===l.a?l.ib:l.ia}))}:null;
  function rpc(id,{op,rid,other_id:peer,packet}){
@@ -41,7 +41,7 @@ const path=require('path');
  function shot(key,page){return page.screenshot({path:'screenshots/'+key+'.jpg',type:'jpeg',quality:81}).then(img=>{
   for(let i=0;i<img.length;i+=2400)console.log('NEXSHOT-'+key+' '+img.subarray(i,i+2400).toString('base64'))
  })}
- for(const id of live?['a','b']:['a','b','c']){
+ for(const id of live?['a','b']:['a','b','c','d']){
   const p=sessions[id]=await b.newPage({viewport:{width:393,height:840}});
   if(live)p.on('requestfailed',r=>console.log('Network status',r.failure()?.errorText));
   p.on('pageerror',err=>{errors.push(err.name);console.log('Page error',err.name,err.message.slice(0,84))});
@@ -76,7 +76,7 @@ const path=require('path');
    }
   },{id,people,fixture:live?{me:live[id==='a'?0:1],other:{...people[1],id:live[id==='a'?1:0].user.id}}:null,force:!!live||!!process.env.RELAY});
  }
- const {a,b:other,c}=sessions;
+ const {a,b:other,c,d}=sessions;
  const stats=async(p,count,video,via=false)=>{
   try{
    const limit=Date.now()+(live?55000:19000);
@@ -105,7 +105,7 @@ const path=require('path');
  for(const [video,via] of live?[[true,true]]:process.env.RELAY?[[true,true],[false,true]]:[[true,false],[false,false],[true,true],[false,true]]){
   await Promise.all(Object.values(sessions).map(p=>p.evaluate(force=>window.forced=force,via)));
   await a.evaluate(()=>calls.choose(target));
-  if(video&&!via)await shot('dial',a);
+  if(video&&!via){await a.waitForTimeout(360);await shot('dial',a)}
   await a.click(video?'[data-video]':'[data-audio]');
   await accept(other);
   await Promise.all([a,other].map(p=>stats(p,1,video,via)));
@@ -126,8 +126,14 @@ const path=require('path');
   if(!live&&video){
    await a.click('.add-call');await a.waitForSelector('.call-sheet .routes button');
    if(!via)await shot('invite',a);
-   await a.click('.call-sheet .routes button');await accept(c);
+   await a.locator('.call-sheet .routes button').first().click();await accept(c);
    await Promise.all([a,other,c].map(p=>stats(p,2,video,via)));
+   await a.click('.add-call');await a.waitForSelector('.call-sheet .routes button');
+   await a.click('.call-sheet .routes button');await accept(d);
+   await Promise.all([a,other,c,d].map(p=>stats(p,3,video,via)));
+   assert(await a.locator('.add-call').isDisabled());
+   await d.click('.end-call');await Promise.all([a,other,c].map(p=>stats(p,2,video,via)));
+   console.log('Four participants and three incoming streams per person passed',via);
    await c.click('.end-call');await Promise.all([a,other].map(p=>stats(p,1,video,via)));console.log('Third participant joins, plays and leaves, call remains live',via)
   }
   await a.click('.end-call');await other.waitForSelector('.in-call',{state:'detached',timeout:live?24500:6500});console.log('Two-way media passed, video',video,'via relay',via)

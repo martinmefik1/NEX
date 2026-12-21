@@ -1,0 +1,139 @@
+import {line} from './pulse.js?v=130';
+const key='nex.flow.1';
+export const flow={auto:true,calls:true,compact:false,previews:true,motion:true,stories:true,sounds:true,enter:true,detail:false,volume:62};
+try{
+ const prefs=JSON.parse(localStorage.getItem(key));
+ for(const k in flow)if(typeof prefs?.[k]===typeof flow[k])flow[k]=prefs[k]
+}catch{}
+export function renewMotion(el){
+ if(!el||!flow.motion||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ el.animate?.([{opacity:.25,transform:'translateY(7px)'},{opacity:1,transform:'none'}],{duration:225,easing:'cubic-bezier(.15,.7,.25,1)'})
+}
+export function applyFlow(){
+ for(const k of ['auto','compact','previews','motion','stories','detail'])document.documentElement.dataset[k]=String(flow[k]);
+ for(const el of rounds)el.refresh?.()
+}
+export function extraPanel(){
+ const rows=[
+ ['Чаты',[['compact','Компактный список','Больше диалогов на экране'],['previews','Текст в списке чатов','Показывать последнюю реплику'],['stories','Истории','Показывать над списком чатов'],['enter','Отправка по Enter','Shift + Enter переносит строку']]],
+ ['Видео и звонки',[['auto','Автопросмотр кружков','Без звука, только на экране'],['calls','Входящие звонки','Принимать вызовы, пока открыт NEX'],['sounds','Сигнал внутри чата','Короткий звук вместо баннера']]],
+ ['Интерфейс',[['motion','Плавные переходы','Учитывают настройки движения устройства'],['detail','Контрастные сообщения','Выделить границы сообщений']]]];
+ return rows.map(([group,items])=>'<div class="settings-group"><h3>'+group+'</h3><div class="settings-section">'+items.map(([id,text,desc])=>'<label class="switch-row"><span><strong>'+text+'</strong><small>'+desc+'</small></span><input type="checkbox" data-flow="'+id+'" '+(flow[id]?'checked':'')+'></label>').join('')+'</div></div>').join('')
+}
+document.addEventListener('change',e=>{
+ const k=e.target.dataset.flow;if(!Object.hasOwn(flow,k))return;
+ flow[k]=k==='volume'?Number(e.target.value):e.target.checked;
+ try{localStorage.setItem(key,JSON.stringify(flow))}catch{}applyFlow()
+});
+const rounds=new Set();
+let mutedPreview=null,foreground=null;
+function selectPreview(){
+ let selected;
+ if(flow.auto&&!document.hidden&&!foreground){
+  for(const entry of rounds){
+   if(!entry.v.isConnected||!entry.visible||entry.v.closest('[inert]')||entry.v.closest('dialog:not([open])'))continue;
+   if(document.querySelector('dialog[open]')&&!entry.v.closest('dialog[open]'))continue;
+   if(!selected||entry.ratio>=selected.ratio)selected=entry
+  }
+ }
+ if(mutedPreview&&mutedPreview!==selected&&mutedPreview!==foreground){mutedPreview.v.pause()}
+ mutedPreview=selected;
+ if(selected&&selected.v.paused){selected.v.muted=true;selected.v.loop=true;selected.v.play().catch(()=>{})}
+}
+const roundObserver=new IntersectionObserver(entries=>{
+ for(const x of entries){const item=x.target.ref;if(!item)continue;item.visible=x.isIntersecting&&x.intersectionRatio>.25;item.ratio=x.intersectionRatio;
+ if(!item.visible&&foreground===item)item.reset()
+ }
+ selectPreview()
+},{threshold:[0,.26,.6,.95]});
+export function shutdownMedia(){
+ for(const item of rounds){roundObserver.unobserve(item.v);item.v.pause();item.v.ref=null}
+ rounds.clear();foreground=mutedPreview=null;
+ document.querySelectorAll('.wave-player audio').forEach(v=>v.pause());
+}
+new MutationObserver(()=>{
+ for(const item of rounds)if(!item.v.isConnected||item.v.closest('dialog:not([open])')){
+  item.v.pause();roundObserver.unobserve(item.v);if(foreground===item)foreground=null;if(mutedPreview===item)mutedPreview=null;rounds.delete(item);item.v.ref=null
+ }
+ if(rounds.size)selectPreview()
+}).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open','inert']});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)foreground?.reset();selectPreview()});
+export function roundPlayer(slot,v){
+ const shell=document.createElement('div');shell.className='round-shell';
+ v.playsInline=true;v.muted=v.defaultMuted=true;v.loop=true;v.className='video-round';v.preload='auto';
+ v.tabIndex=0;v.setAttribute('role','button');v.ariaLabel='Смотреть со звуком';
+ shell.innerHTML='<i class="ring-progress"></i><span class="clip-clock"></span>';
+ shell.prepend(v);slot.replaceChildren(shell);
+ const time=shell.querySelector('span');
+ const paint=()=>{
+  const length=Number.isFinite(v.duration)?v.duration:0,n=Math.max(0,Math.ceil(length-(v.muted?0:v.currentTime)));
+  const text=(v.muted?'Без звука':'')+(n?(v.muted?' · ':'')+Math.floor(n/60)+':'+String(n%60).padStart(2,'0'):'');
+  if(time.textContent!==text)time.textContent=text;
+  if(!v.muted)shell.style.setProperty('--arc',length?360*v.currentTime/length+'deg':'0deg')
+ };
+ const item=v.ref={v,visible:false,ratio:0,refresh:selectPreview,reset(){
+  if(item===foreground)foreground=null;
+  shell.classList.remove('listening');v.pause();v.loop=true;v.muted=true;v.ariaLabel='Смотреть со звуком';paint()
+ }};
+ rounds.add(item);roundObserver.observe(v);
+ v.ontimeupdate=v.ondurationchange=paint;
+ v.onloadedmetadata=()=>{if(!flow.auto)v.currentTime=.03;paint()};
+ v.onended=()=>{item.reset();selectPreview()};
+ v.onplay=()=>shell.classList.add('playing');v.onpause=()=>shell.classList.remove('playing');
+ v.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();v.click()}};
+ v.onclick=()=>{
+  if(foreground===item){item.reset();selectPreview();return}
+  foreground?.reset();foreground=item;
+  for(const el of document.querySelectorAll('.wave-player audio,.video-round'))if(el!==v)el.pause();
+  v.loop=false;v.muted=false;v.currentTime=0;v.ariaLabel='Вернуться к предпросмотру';shell.classList.add('listening');
+  paint();v.play().catch(()=>{item.reset();time.textContent='Нажмите для повтора'})
+ };
+ paint()
+}
+const texts=new Map();let worker,job,cleanup;
+export function endSpeech(){worker?.terminate();worker=job=null;clearTimeout(cleanup);texts.clear()}
+async function audioSlice(url){
+ const data=await (await fetch(url)).arrayBuffer();
+ const ctx=new OfflineAudioContext(1,1,16000);
+ const buf=await ctx.decodeAudioData(data);
+ if(!buf.length||buf.duration>1200)throw Error('length');
+ const mono=new Float32Array(buf.length);
+ for(let c=0;c<buf.numberOfChannels;c++){const ch=buf.getChannelData(c);for(let n=0;n<ch.length;n++)mono[n]+=ch[n]/buf.numberOfChannels}
+ return mono
+}
+export function addTranscript(slot,media,m){
+ const button=document.createElement('button'),area=document.createElement('div');
+ button.type='button';button.className='transcribe';button.ariaLabel='Показать текст записи';button.innerHTML='<b>А</b><span>Текст</span>';
+ area.className='speech-copy';area.hidden=true;area.setAttribute('aria-live','polite');
+ slot.append(button,area);
+ function set(show){area.hidden=!show;button.setAttribute('aria-expanded',String(show));button.querySelector('span').textContent=show?'Свернуть':'Текст';if(show)renewMotion(area)}
+ button.onclick=async()=>{
+  if(!area.hidden){set(false);return}
+  set(true);
+  if(texts.has(m.id)){area.textContent=texts.get(m.id);return}
+  if(job){area.textContent='Уже распознаём запись. Попробуйте через минуту.';return}
+  clearTimeout(cleanup);const id=crypto.randomUUID();job=id;
+  area.textContent='Распознаём на устройстве. При первом запуске загрузится речевая модель…';
+  let guard;
+  const finish=message=>{
+   if(job!==id)return;job=null;clearTimeout(guard);
+   area.textContent=message;
+   cleanup=setTimeout(()=>{worker?.terminate();worker=null},180000);
+  };
+  const failed=()=>{if(job!==id)return;worker?.terminate();worker=null;finish('Не удалось распознать речь. Проверьте соединение и свободную память, затем повторите.')};
+  try{
+   const audio=await audioSlice(media.src);if(job!==id)return;
+   worker??=new Worker(new URL('./speech.js?v=130',import.meta.url),{type:'module'});
+   worker.onerror=failed;guard=setTimeout(failed,300000);
+   worker.onmessage=({data})=>{
+    if(job!==id)return;
+    if(data.error)return failed();
+    if(data.status){area.textContent=data.status;return}
+    const text=data.text?.trim();if(text)texts.set(m.id,text);
+    finish(text||'В записи не удалось разобрать речь.')
+   };
+   worker.postMessage({audio,language:document.documentElement.lang||'ru'},[audio.buffer])
+  }catch{finish('Браузер не смог открыть звуковую дорожку этой записи.')}
+ }
+}
+applyFlow();

@@ -71,27 +71,33 @@ export function attachMenu(btn,fire,canHide=true){
  btn.onkeydown=e=>{if(e.key==='ArrowUp'||e.key==='F10'){e.preventDefault();menu()}}
 }
 export function keepLatest(box,contents){
- let following=true,raf,position=0;
- const near=()=>box.scrollHeight-box.scrollTop-box.clientHeight<78;
- const snap=()=>{
+ let following=true,raf,start,settling=0,previous=0;
+ function snap(){
   if(!following||!box.clientHeight||box.closest('[hidden]'))return;
-  box.scrollTop=box.scrollHeight;position=box.scrollTop
- };
- const settle=()=>{if(!following)return;cancelAnimationFrame(raf);raf=requestAnimationFrame(snap)};
- box.addEventListener('wheel',e=>{if(e.deltaY<0)following=false},{passive:true});
- box.addEventListener('touchmove',()=>{following=false},{passive:true});
- // Loading a large attachment can increase scrollHeight before the queued
- // scroll event from snap(). Only moving up should leave the live edge.
+  box.scrollTop=box.scrollHeight;previous=box.scrollTop
+ }
+ const settle=()=>{if(following){cancelAnimationFrame(raf);raf=requestAnimationFrame(snap)}};
+ const pause=()=>{following=false;settling=0;cancelAnimationFrame(raf)};
+ const end=()=>{following=true;snap();settle()};
+ function open(){
+  settling=performance.now()+2400;end();
+  for(const delay of [45,135,280,550,1000,1900])setTimeout(()=>{if(performance.now()<settling)snap()},delay)
+ }
+ box.addEventListener('wheel',e=>{if(e.deltaY<0)pause()},{passive:true});
+ box.addEventListener('touchstart',e=>{start=e.touches[0]?.clientY},{passive:true});
+ box.addEventListener('touchmove',e=>{if(e.touches[0]?.clientY>start+4)pause()},{passive:true});
+ box.addEventListener('keydown',e=>{if(['PageUp','Home','ArrowUp'].includes(e.key))pause()});
  box.addEventListener('scroll',()=>{
   if(!box.clientHeight)return;
-  const next=box.scrollTop;
-  if(near())following=true;
-  else if(next<position-1)following=false;
-  position=next
+  const pos=box.scrollTop;
+  if(box.scrollHeight-pos-box.clientHeight<6)following=true;
+  else if(pos<previous-1&&performance.now()>settling)pause();
+  previous=pos
  },{passive:true});
  const size=new ResizeObserver(snap);size.observe(box);size.observe(contents);
- contents.addEventListener('load',settle,true);
- return {end(){following=true;snap();settle()},pause(){following=false},settle}
+ for(const ev of ['load','loadedmetadata','loadeddata'])contents.addEventListener(ev,settle,true);
+ window.visualViewport?.addEventListener('resize',settle);
+ return {end,open,pause,settle}
 }
 export function mobileViewport(tail){
  const vv=window.visualViewport,app=$('#app');if(!vv)return;

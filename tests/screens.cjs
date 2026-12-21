@@ -61,13 +61,20 @@ window.albumsQA=()=>{
  replacePosts([{id:927,title:'Тестовая публикация',body:'Новый альбом',photo_version:'uuid',gallery_size:1,created_at:postTime}]);
  officialChanged('ready');
 };
+window.captionQA=async()=>{
+ const v=document.querySelector('.video-round'),photo=document.querySelector('[data-message=mphoto] img');
+ threadData.push({id:'mcaption',sender_id:'p1',body:'Подпись от Алисы',media:'photo',created_at:postTime});
+ await loadThread();
+ return {video:v===document.querySelector('.video-round'),photo:photo===document.querySelector('[data-message=mphoto] img')}
+};
+window.openFolder=()=>editFolder();
 window.resetDialog=()=>{openPeer(partner);return loadThread()};
 window.addSecret=async()=>{threadData.push({id:'mH',body:'Скрытое сообщение',hidden_body:'Встречаемся в парке',sender_id:'me',created_at:postTime});await loadThread()};
 window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(partner),created_at:postTime});return loadThread()};
 `;
 (async()=>{
  const testWebKit=process.env.NEX_ENGINE==='webkit';
- const b=testWebKit?await webkit.launch():await chromium.launch({channel:'chrome',headless:true,args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
+ const b=testWebKit?await webkit.launch():await chromium.launch({...(process.env.LOCAL?{executablePath:'/tmp/chromium'}:{channel:'chrome'}),headless:true,args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
  const page=await b.newPage({...(testWebKit?devices['iPhone 13']:{}),viewport:{width:414,height:810},hasTouch:true,colorScheme:'dark',deviceScaleFactor:1.6,reducedMotion:'reduce',serviceWorkers:'block',timezoneId:'Europe/Moscow'});
  page.setDefaultTimeout(4500);
  const errors=[];
@@ -164,6 +171,8 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  await page.locator('[data-tab=voice]').click();
  await page.waitForSelector('.shared-card');
  assert.equal(await page.locator('.shared-card').count(),1);
+ await page.waitForSelector('.shared-player .wave-toggle');
+ await shot('voices');
  const decoded='https://martinmefik1.github.io/NEX/?u=alice';
  await page.locator('[data-social=share]').click();
  await page.locator('[data-dest="0"]').click();
@@ -231,7 +240,25 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
    const style=await page.locator('[data-message=m'+media+'] .private-bubble').evaluate(el=>[getComputedStyle(el).backgroundColor,getComputedStyle(el).padding]);
    assert.deepEqual(style,['rgba(0, 0, 0, 0)','0px'])
  }
- console.log('Centered square camera output, video decode + transparent photo and round passed');
+ await page.waitForFunction(()=>{const v=document.querySelector('.video-round');return v.muted&&!v.paused&&v.loop});
+ await page.locator('.video-round').click();
+ assert(await page.locator('.listening .video-round').evaluate(v=>!v.muted&&!v.loop));
+ assert.deepEqual(await page.evaluate(()=>window.captionQA()),{video:true,photo:true});
+ await page.waitForSelector('[data-message=mcaption] img');
+ assert.equal(await page.locator('[data-message=mcaption] .photo-caption').innerText(),'Подпись от Алисы');
+ await page.locator('#peer-name').click();
+ await page.locator('[data-tab=round]').click();
+ await page.waitForSelector('.shared-player .video-round');
+ await page.waitForFunction(()=>document.querySelector('.shared-player .video-round').readyState>=2);
+ await shot('rounds');
+ await page.locator('#account-dialog [aria-label="Закрыть"]').click();
+ console.log('Recipient caption, stable media nodes, silent previews and shared players passed');
+ await page.locator('.sticker-toggle').click();
+ assert.equal(await page.locator('[data-pack]').count(),8);
+ await page.locator('[data-pack="7"]').click();await page.waitForSelector('.sticker-grid [aria-label^="Турбо"]');
+ await shot('stickers');
+ await page.locator('.sticker-toggle').click();
+ console.log('Eight animated sticker packs passed');
  await page.locator('#attach-btn').click();
  await page.locator('[data-pick=camera]').click();
  await page.locator('.shutter:enabled').click();
@@ -253,7 +280,7 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  await page.waitForTimeout(320);
  const gap=await page.locator('#private-scroll').evaluate(el=>el.scrollHeight-el.scrollTop-el.clientHeight);
  assert(gap<4,'last message gap '+gap);
- await page.locator('#private-scroll').evaluate(el=>el.scrollTop=0);
+ await page.locator('#private-scroll').evaluate(el=>{el.dispatchEvent(new WheelEvent('wheel',{deltaY:-90}));el.scrollTop=0});
  await page.waitForTimeout(150);
  assert.equal(await page.locator('#private-scroll').evaluate(el=>el.scrollTop),0);
  console.log('Reopen + image load follow bottom and manual scroll passed');
@@ -291,8 +318,11 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  await page.locator('[data-send-mode=eye]').click();
  await page.waitForFunction(()=>window.sent.some(m=>m.hidden_body==='Встречаемся в парке'&&m.body==='Скрытое сообщение'));
  await page.evaluate(()=>window.addSecret());
- await page.locator('.lift-blur').click();
+ await shot('secret');await page.locator('.lift-blur').click();
  assert(await page.locator('.secret.opened').isVisible());
+ await page.evaluate(()=>window.resetDialog());
+ await page.waitForSelector('[data-message=mH]');
+ assert.equal(await page.locator('.lift-blur').count(),0);
  await page.locator('#message-body').fill('Напоминание');
  await page.locator('.send-btn').click({button:'right'});
  await page.locator('[data-send-mode=clock]').click();
@@ -326,6 +356,9 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
   const [dialog]=await Promise.all([page.waitForEvent('filechooser'),page.locator('[data-pick=image]').click()]);
   await dialog.setFiles('icons/icon-192.png');
   await page.waitForSelector('.media-preview img');
+  await page.waitForSelector('.frame-controls input');
+  await page.locator('.frame-controls input').fill('1.2');
+  if(selector.includes('avatar'))await shot('crop');
   await page.locator('.picker-buttons .form-primary').click()
  };
  await pickLocal('[data-photo-for=cover]');
@@ -356,8 +389,9 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  assert.equal(ownDecoded,'https://martinmefik1.github.io/NEX/?u=nikita');
  await page.locator('[data-social=return]').click();
  await page.locator('[data-social=story]').click();
- await page.locator('.pick-cover').click();
 
+
+ await shot('picker');
  await page.locator('[data-pick=video]').click();
  await page.locator('.shutter:enabled').click();
  await page.waitForTimeout(1000);
@@ -365,8 +399,8 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  await page.waitForSelector('.media-preview video');
  await page.locator('.picker-buttons .form-primary').click();
  await page.waitForSelector('#story-video');
- await page.locator('#nex-feed [type=submit]').click();
- await page.waitForFunction(()=>window.sent.some(m=>m.clip&&m.story));
+ await page.locator('#nex-feed textarea').fill('Вечер в парке');await page.locator('#nex-feed [type=submit]').click();
+ await page.waitForFunction(()=>window.sent.some(m=>m.clip&&m.story&&m.body==='Вечер в парке'));
  console.log('Video story record, preview and save passed');
  await page.locator('#account-dialog [aria-label="Закрыть"]').click();
  await page.evaluate(()=>window.testRecovery());
@@ -399,6 +433,18 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  assert.equal(info,'iPhone · Safari');
  await page.locator('#account-dialog [data-action=settings]').click();
  console.log('iPhone and Safari label from user agent passed');
+ await page.locator('[data-action=flow]').click();
+ await page.locator('[data-flow=compact]').check();
+ assert.equal(await page.evaluate(()=>document.documentElement.dataset.compact),'true');
+ await shot('options');
+ await page.locator('#settings-panel [data-action=settings]').click();
+ await page.locator('[data-action=folders]').click();
+ await page.locator('.my-folders button.form-primary').click();
+ await page.locator('.folder-edit [name=title]').fill('Друзья');
+ await page.locator('.folder-edit [value="dm:p1"]').check();
+ await shot('folders');
+ await page.locator('.pulse-dialog .dismiss').click();
+ await page.locator('#settings-panel [data-action=settings]').click();
  await page.locator('[data-action=appearance]').click();
  await page.locator('button[data-theme=wine]').click();
  await page.locator('#custom-accent').fill('#cc405e');
@@ -427,5 +473,6 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  assert(await page.locator('#terms').isVisible());
  assert(!errors.length);
  console.log('NEX UI smoke passed');
- await b.close()
+ await b.close();
+ if(!testWebKit&&!process.env.LOCAL)require('child_process').execFileSync(process.execPath,['tests/calls.cjs'],{stdio:'inherit',timeout:85000})
 })().catch(e=>{console.error(e);process.exit(1)});

@@ -1,4 +1,4 @@
-import {attachMenu} from './pulse.js?v=120';
+import {attachMenu} from './pulse.js?v=130';
 // Every permission starts with a deliberate tap. The native picker hands over selected files only.
 const paths={
  image:'M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2M3 16l5-5 5 5 3-3 5 5M17 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0',
@@ -49,7 +49,7 @@ function draw(ctx,video,round=false){
 export async function lens(view,flip,kind,onLock=()=>{},onFail=()=>{}){
  let camera,audio,output,disposed=false,facing=kind==='photo'?'environment':'user',frame,changing=false;
  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{alpha:false});
- canvas.width=kind==='photo'?1080:540;canvas.height=kind==='round'?540:kind==='photo'?1440:960;
+ canvas.width=kind==='photo'?1080:kind==='round'?480:540;canvas.height=kind==='round'?480:kind==='photo'?1440:960;
  const cleanup=()=>{disposed=true;cancelAnimationFrame(frame);stop(output);stop(camera);stop(audio);view.srcObject=null;flip.onclick=null};
  async function open(want,first){
   const stream=await navigator.mediaDevices.getUserMedia({audio:first&&kind!=='photo',video:{facingMode:{ideal:want},width:{ideal:1280},height:{ideal:960},frameRate:{ideal:24}}});
@@ -64,8 +64,9 @@ export async function lens(view,flip,kind,onLock=()=>{},onFail=()=>{}){
  try{
   flip.disabled=true;await open(facing,true);
   if(kind!=='photo'){
-   const step=()=>{if(disposed)return;draw(ctx,view,kind==='round');frame=requestAnimationFrame(step)};
-   step();
+   let last=-50;
+   const step=now=>{if(disposed)return;if(now-last>=39){draw(ctx,view,kind==='round');last=now-(now-last)%41}frame=requestAnimationFrame(step)};
+   step(performance.now());
    output=canvas.captureStream(24);
    for(const track of audio.getAudioTracks())output.addTrack(track)
   }
@@ -82,13 +83,60 @@ export async function lens(view,flip,kind,onLock=()=>{},onFail=()=>{}){
  }catch(e){cleanup();throw e}
 }
 let activeSelection=null;
+const recent=[];
+export function forgetMedia(){closePicker();recent.length=0}
+function remember(files){
+ for(const file of files.slice(0,18).reverse()){
+  if(!file.size||file.size>52428800||!/^image\/(jpeg|webp|png|gif|heic|avif)|^video\/(mp4|webm|quicktime)/i.test(file.type))continue;
+  const ix=recent.findIndex(x=>x===file||x.name===file.name&&x.lastModified===file.lastModified&&x.size===file.size);
+  if(ix>=0)recent.splice(ix,1);
+  recent.unshift(file)
+ }
+ recent.length=Math.min(18,recent.length)
+}
+function cropper(area,kind,accept){
+ const img=area.querySelector('img'),circle=kind==='avatar'||kind==='room';
+ const ratio=circle?1:kind==='cover'?3.3:Math.min(2,Math.max(.4,innerWidth/innerHeight));
+ area.classList.add('framing');if(circle)area.classList.add('circle-mask');
+ area.style.setProperty('--ratio',ratio);
+ area.insertAdjacentHTML('afterend','<label class="frame-controls"><span>−</span><input aria-label="Масштаб" type="range" min="1" max="4" step=".01" value="1"><span>＋</span></label><p class="frame-guide">Перетащите фото и выберите масштаб</p>');
+ const zoom=area.nextElementSibling.querySelector('input');img.draggable=false;
+ let x=0,y=0,w,h,drag;
+ const fit=()=>{
+  if(!img.naturalWidth||!area.clientWidth)return;
+  const z=Math.max(area.clientWidth/img.naturalWidth,area.clientHeight/img.naturalHeight)*zoom.value;
+  w=img.naturalWidth*z;h=img.naturalHeight*z;
+  const clamp=(a,b)=>Math.max(-b,Math.min(a,b));
+  x=clamp(x,(w-area.clientWidth)/2);y=clamp(y,(h-area.clientHeight)/2);
+  Object.assign(img.style,{width:w+'px',height:h+'px',transform:'translate(-50%,-50%) translate('+x+'px,'+y+'px)'});
+  accept.disabled=false
+ };
+ accept.disabled=true;
+ img.onload=fit;if(img.complete)fit();
+ zoom.oninput=fit;
+ const observer=new ResizeObserver(fit);observer.observe(area);
+ area.onpointerdown=e=>{if(!e.isPrimary)return;drag=[e.clientX-x,e.clientY-y];area.setPointerCapture(e.pointerId)};
+ area.onpointermove=e=>{if(!e.isPrimary||!drag)return;x=e.clientX-drag[0];y=e.clientY-drag[1];fit()};
+ area.onlostpointercapture=()=>drag=null;
+ return {dispose:()=>observer.disconnect(),save:async()=>{
+  if(!w)throw Error('empty');
+  const scale=img.naturalWidth/w,sw=area.clientWidth*scale,sh=area.clientHeight*scale;
+  const canvas=document.createElement('canvas'),factor=Math.min(1,(circle?800:1920)/Math.max(sw,sh));
+  canvas.width=Math.max(1,Math.round(sw*factor));canvas.height=Math.max(1,Math.round(sh*factor));
+  const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.drawImage(img,(img.naturalWidth-sw)/2-x*scale,(img.naturalHeight-sh)/2-y*scale,sw,sh,0,0,canvas.width,canvas.height);
+  const blob=await new Promise(r=>canvas.toBlob(r,'image/jpeg',.94));if(!blob)throw Error('canvas');
+  return new File([blob],'NEX.jpg',{type:blob.type})
+ }}
+}
 export function closePicker(){activeSelection?.()}
 export function selectMedia(kind,done){
  closePicker();
  const dlg=document.createElement('dialog');dlg.className='media-picker';document.body.append(dlg);
- let resource,recording,disconnected=false,tick,preview,attempt=0;
+ let resource,recording,disconnected=false,tick,preview,attempt=0,editor;
+ const tiles=[];
  const reset=()=>{
-  attempt++;clearInterval(tick);
+  attempt++;clearInterval(tick);editor?.dispose();editor=null;tiles.splice(0).forEach(url=>URL.revokeObjectURL(url));
   if(recording){recording.onstop=null;if(recording.state!=='inactive')recording.stop();recording=null}
   resource?.close();resource=null;if(preview)URL.revokeObjectURL(preview);preview=null;
  };
@@ -112,12 +160,26 @@ export function selectMedia(kind,done){
   dlg.querySelector('.clip-meta strong').textContent=file.name;
   dlg.querySelector('.clip-meta small').textContent=file.size<1048576?Math.ceil(file.size/1024)+' КБ':(file.size/1048576).toFixed(1)+' МБ';
   const [back,accept]=dlg.querySelectorAll('.picker-buttons button');back.onclick=menu;
+  if(how==='image'&&['avatar','cover','room','wallpaper'].includes(kind)){
+   editor=cropper(area,kind,accept);dlg.querySelector('.clip-meta').hidden=true;
+   dlg.querySelector('.picker-head strong').textContent='Выберите кадр'
+  }
+  if(how==='video'&&kind==='story'){
+   const v=area.querySelector('video');
+   v.onloadedmetadata=()=>{if(Number.isFinite(v.duration)&&v.duration>61){menu();hint('Видео для истории должно быть до 60 секунд')}}
+  }
   if(kind==='chat'&&how==='image'){
    dlg.querySelector('.picker-buttons').insertAdjacentHTML('beforebegin','<div class="caption-panel"><textarea maxlength="4000" rows="2" placeholder="Добавить подпись…" aria-label="Подпись"></textarea><label class="blur-toggle"><input type="checkbox">Скрыть фото и подпись</label></div>');
    dlg.querySelector('.blur-toggle input').onchange=e=>area.classList.toggle('obscured',e.target.checked);
    area.onclick=()=>{if(area.classList.contains('obscured'))dlg.querySelector('.blur-toggle input').click()}
   }
-  const go=opt=>{
+  const go=async opt=>{
+   if(disconnected||accept.disabled)return;
+   if(editor){
+    const seq=attempt;accept.disabled=true;
+    try{file=await editor.save()}catch{accept.disabled=false;hint('Не удалось сохранить кадр');return}
+    if(disconnected||seq!==attempt)return
+   }
    const caption=dlg.querySelector('textarea')?.value.trim()||'';
    const hidden=!!(opt?.hidden||dlg.querySelector('.blur-toggle input')?.checked);
    close();done(file,how,{caption,hidden,due:opt?.due})
@@ -138,7 +200,7 @@ export function selectMedia(kind,done){
    trigger.onclick=async()=>{
     if(!video){
      trigger.disabled=true;const blob=await cam.snapshot();if(disconnected||session!==attempt)return;
-     if(!blob){fail();return}confirm(new File([blob],'NEX.jpg',{type:blob.type}),'image');return
+     if(!blob){fail();return}const shot=new File([blob],'NEX.jpg',{type:blob.type});remember([shot]);confirm(shot,'image');return
     }
     if(recording){trigger.disabled=true;if(recording.state==='recording')recording.stop();return}
     try{
@@ -148,7 +210,7 @@ export function selectMedia(kind,done){
      rec.onstop=()=>{
       if(disconnected||session!==attempt)return;
       const type=(rec.mimeType||parts[0]?.type||'video/mp4').split(';')[0];
-      confirm(new File(parts,['NEX-story',type==='video/mp4'?'mp4':'webm'].join('.'),{type}),'video')
+      const movie=new File(parts,['NEX-story',type==='video/mp4'?'mp4':'webm'].join('.'),{type});remember([movie]);confirm(movie,'video')
      };
      rec.start(500);trigger.classList.add('rolling');trigger.ariaLabel='Остановить запись';
      clock.textContent='0:00 / 1:00';tick=setInterval(()=>{
@@ -161,17 +223,35 @@ export function selectMedia(kind,done){
   }catch{fail()}
  }
  function menu(){
-  const entries=[['image','Галерея','Только выбранные фото'],['camera','Камера','Сделать снимок в NEX']];
-  if(kind==='chat')entries.push(['file','Файл','Документ или видео до 50 МБ']);
-  if(kind==='story')entries.unshift(['video','Записать видео','До 60 секунд']);
-  screen(head(kind==='chat'?'Прикрепить':kind==='story'?'Добавить в историю':'Добавить фото')+'<div class="media-sources">'+entries.map(([key,title,desc])=>'<button type="button" data-pick="'+key+'"><span>'+sym(key)+'</span><span><b>'+title+'</b><small>'+desc+'</small></span><i>›</i></button>').join('')+'</div><p>Нажмите «Галерея» и выберите фото. NEX получит доступ только к тем файлам, которые вы выберете.</p>');
-  for(const button of dlg.querySelectorAll('[data-pick]'))button.onclick=()=>{
-   const action=button.dataset.pick;
+  const entries=[['image','Галерея'],['camera','Камера']];
+  if(kind==='chat')entries.push(['file','Файл']);
+  if(kind==='story')entries.push(['video','Снять видео']);
+  const list=recent.filter(f=>kind==='story'||f.type.startsWith('image/'));
+  screen(head('Недавние')+'<div class="recent-grid"><button type="button" class="tile add-media">'+sym('image')+'<span>Выбрать '+(kind==='story'?'медиа':'фото')+'</span></button><button type="button" class="tile snap-media">'+sym('camera')+'Снять</button></div><p>'+(list.length?'Фото и видео, выбранные в этом сеансе.':'В «Галерее» выберите фото'+(kind==='story'?' или видео':'')+'. Здесь появятся только выбранные вами файлы.')+'</p><div class="media-dock">'+entries.map(([key,title])=>'<button type="button" data-pick="'+key+'">'+sym(key)+title+'</button>').join('')+'</div>');
+  const grid=dlg.querySelector('.recent-grid');
+  function choose(action){
    if(action==='camera'||action==='video'){shoot(action==='video');return}
-   const input=document.createElement('input');input.type='file';input.hidden=true;if(action==='image')input.accept='image/*';
+   const input=document.createElement('input');input.type='file';input.hidden=true;
+   if(action==='image'){input.accept=kind==='story'?'image/*,video/mp4,video/webm,video/quicktime':'image/*';input.multiple=true}
    dlg.querySelector('section').append(input);
-   input.onchange=()=>{const f=input.files[0];if(f)confirm(f,action)};
+   input.onchange=()=>{
+    const files=[...input.files];if(!files.length||!grid.isConnected)return;
+    if(action==='file'){confirm(files[0],action);return}
+    if(files.some(f=>!f.size||f.size>52428800||(!f.type.startsWith('image/')&&!(kind==='story'&&['video/webm','video/quicktime','video/mp4'].includes(f.type))))){hint('Выберите фото или поддерживаемое видео до 50 МБ');return}
+    remember(files);
+    if(files.length===1)confirm(files[0],files[0].type.startsWith('video/')?'video':'image');
+    else {menu();hint('Выберите один кадр для отправки')}
+   };
    input.click()
+  }
+  for(const button of dlg.querySelectorAll('[data-pick]'))button.onclick=()=>choose(button.dataset.pick);
+  grid.firstElementChild.onclick=()=>choose('image');grid.lastElementChild.onclick=()=>shoot(false);
+  for(const file of list){
+   const video=file.type.startsWith('video/'),url=URL.createObjectURL(file);tiles.push(url);
+   const b=document.createElement('button');b.type='button';b.className='tile thumb';b.ariaLabel=file.name;
+   b.innerHTML=(video?'<video playsinline muted preload="metadata"></video><b>▶</b>':'<img alt="" loading="lazy">')+'<i></i>';
+   b.firstChild.src=url+(video?'#t=0.01':'');
+   b.onclick=()=>confirm(file,video?'video':'image');grid.append(b)
   }
  }
  menu();dlg.showModal()

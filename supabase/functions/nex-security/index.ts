@@ -61,15 +61,19 @@ Deno.serve(async(req)=>{
     if(r.error||!r.data)throw Error("rotate");
     return reply({codes,remaining:3});
    }
+   case "change_password":
    case "recover": {
+    const current=x.action==="change_password"?await actor(req):null;
+    if(x.action==="change_password"&&!current)return reply({error:"unauthorized"},401);
     const username=String(x.username||"").trim().toLowerCase().replace(/^@/,"");
     const code=String(x.code||"").trim().toLowerCase().replace(/[-\s]/g,"");
-    if(!/^[a-z0-9_]{3,24}$/.test(username)||!(/^[0-9a-f]{32}$/).test(code)||typeof x.password!=="string"||x.password.length<8||x.password.length>72)return reply({error:"invalid"},400);
+    if(!/^[a-z0-9_]{3,24}$/.test(username)||!(/^[0-9a-f]{32}$/).test(code)||typeof x.password!=="string"||x.password.length<8||new TextEncoder().encode(x.password).length>72)return reply({error:"invalid"},400);
     if(!(await limit("recover-ip:"+ip,15,10))||!(await limit("recover-user:"+await digest(username),8,10)))return reply({error:"rate"},429);
-    const r=await admin.rpc("nex_claim_code",{p_username:username,p_digest:await digest(code)});
+    const rotation=crypto.randomUUID();
+    const r=await admin.rpc("nex_prepare_password",{p_username:username,p_digest:await digest(code),p_rotation:rotation,p_actor:current?.id||null});
     if(r.error)throw Error("claim");
     if(!r.data)return reply({error:"invalid_code"},400);
-    const change=await admin.auth.admin.updateUserById(r.data,{password:x.password});
+    const change=await admin.auth.admin.updateUserById(r.data,{password:x.password,app_metadata:{nex_password_change:rotation}});
     if(change.error)return reply({error:"reset_failed"},500);
     // Codes only reset password: they neither remove TOTP factors nor issue an authenticated session.
     return reply({ok:true});

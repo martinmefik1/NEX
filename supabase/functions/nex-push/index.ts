@@ -55,6 +55,12 @@ async function deliver(req:Request,x:any){
  const silent=new Set(skipped.data.map(row=>row.actor));
  users=users.filter(id=>!silent.has(id));
  if(!users.length)return reply({sent:0});
+ const visible=await admin.rpc("nex_visible_users",{people:users});
+ if(!visible.error){
+  const active=new Set((visible.data??[]).map((row:{actor:string})=>row.actor));
+  users=users.filter(id=>!active.has(id));
+  if(!users.length)return reply({sent:0});
+ }
  const subscriptions=await admin.from("nex_push_subscriptions").select("endpoint,p256dh,auth_key,preview,foreground_until").in("user_id",users).limit(1000);
  if(subscriptions.error)throw Error("subscriptions");
  if(!subscriptions.data.length)return reply({sent:0});
@@ -65,7 +71,7 @@ async function deliver(req:Request,x:any){
   await Promise.all(subscriptions.data.slice(i,i+20).map(async s=>{
    if(!validEndpoint(s.endpoint))return;
    if(s.foreground_until && Date.parse(s.foreground_until)>Date.now())return;
-   const preview=m.media==="round"?"Видеокружок":m.media==="voice"?"Голосовое сообщение":m.media==="photo"?"Фотография":m.media==="file"?"Файл · "+m.body:String(m.body).startsWith("Стикер · ")?"Стикер":String(m.body);
+   const preview=m.hidden_body?"Скрытое сообщение":m.media==="round"?"Видеокружок":m.media==="voice"?"Голосовое сообщение":m.media==="photo"?(m.body&&m.body!=="Фотография"?"Фото · "+m.body:"Фотография"):m.media==="file"?"Файл · "+m.body:String(m.body).startsWith("Стикер · ")?"Стикер":String(m.body);
    const body=s.preview?(x.kind==="room"?sender+": ":"")+preview.slice(0,200):"Новое сообщение";
    const payload=JSON.stringify({title:s.preview?title:"NEX",body,target,tag:"nex-"+m.id});
    try{

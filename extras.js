@@ -1,3 +1,4 @@
+import {flow} from './flow.js?v=130';
 const defaultPrefs={sound:true,vibrate:true,popups:true,preview:true};
 export function notificationPrefs(){
  try{return {...defaultPrefs,...JSON.parse(localStorage.getItem('nex.notifications.v1')||'{}')}}catch{return {...defaultPrefs}}
@@ -21,17 +22,17 @@ document.addEventListener('visibilitychange',()=>{if(context&&!document.hidden)u
 export async function playTone(inside=false){
  const prefs=notificationPrefs();
  if(prefs.vibrate&&!document.hidden)try{navigator.vibrate?.(inside?[28]:[70,50,90])}catch{}
- if(!prefs.sound)return false;
+ if(!flow.volume||!prefs.sound||inside&&!flow.sounds)return false;
  try{
   unlockSound();const ac=context;if(!ac)return false;
   if(ac.state!=='running')await Promise.race([ac.resume(),new Promise(done=>setTimeout(done,500))]);
   if(ac.state!=='running')return false;
   const now=ac.currentTime+.012;
-  for(const [i,f] of (inside?[650]:[790,1054]).entries()){
-   const osc=ac.createOscillator(),gain=ac.createGain(),t=now+.105*i;
-   osc.type='sine';osc.frequency.setValueAtTime(f,t);osc.frequency.exponentialRampToValueAtTime(f*.91,t+.16);
-   gain.gain.setValueAtTime(.001,t);gain.gain.exponentialRampToValueAtTime(inside?.13:.24,t+.018);
-   gain.gain.exponentialRampToValueAtTime(.001,t+(inside?.21:.35));osc.connect(gain);gain.connect(ac.destination);osc.start(t);osc.stop(t+.38)
+  for(const [i,f] of (inside?[587.33]:[659.25,880]).entries()){
+   const osc=ac.createOscillator(),gain=ac.createGain(),t=now+.085*i;
+   osc.type='sine';osc.frequency.setValueAtTime(f,t);osc.frequency.exponentialRampToValueAtTime(f*.985,t+.2);
+   gain.gain.setValueAtTime(.001,t);gain.gain.exponentialRampToValueAtTime((inside?.064:.12)*(flow.volume/62),t+.009);
+   gain.gain.exponentialRampToValueAtTime(.001,t+(inside?.16:.33));osc.connect(gain);gain.connect(ac.destination);osc.start(t);osc.stop(t+.38)
   }return true
  }catch{return false}
 }
@@ -69,7 +70,7 @@ export async function syncPushPrefs(call,prefs){
 }
 export function randomHex(n){return Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>x.toString(16).padStart(2,'0')).join('')}
 export async function qrImage(value){
- const lib=await import('https://cdn.jsdelivr.net/npm/qrcode@1.5.4/+esm');
+ const lib=await import('./vendor/qr.js?v=130');
  const q=lib.default||lib;
  return q.toDataURL(value,{width:240,margin:2,errorCorrectionLevel:'M',color:{dark:'#111827',light:'#ffffff'}});
 }

@@ -1,0 +1,102 @@
+// Independent controls shared between the channel, conversations and attachment preview.
+const $=q=>document.querySelector(q);
+const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+export function highlighted(s,q){
+ const value=String(s||''),needle=q?.trim();
+ if(!needle)return escape(value);
+ const re=new RegExp(needle.replace(/[.*+?^\x24{}()|[\]\\]/g,'\\$&'),'giu');
+ let result='',prev=0;
+ for(const hit of value.matchAll(re)){
+  result+=escape(value.slice(prev,hit.index))+'<mark>'+escape(hit[0])+'</mark>';prev=hit.index+hit[0].length
+ }
+ return result+escape(value.slice(prev))
+}
+const curves={
+ clock:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
+ eye:'<path d="M3 3l18 18M10 5.3a11 11 0 0 1 11 6.7 16 16 0 0 1-3 4m-2.5 2A11 11 0 0 1 3 12c.5-1.6 2-3.4 3.6-4.8M10 10a3 3 0 0 0 4 4"/>',
+ send:'<path d="M3 4l18 8-18 8 3-8-3-8Zm3 8h15"/>',
+ bin:'<path d="M4 6h16M6 6l1 14h10l1-14M10 6V3h4v3M10 10v6m4-6v6"/>',
+ plus:'<path d="M5 12h14M12 5v14"/>',pin:'<path d="M4 20l5-5m-1-3 4-5V3l9 9h-4l-5 4-4-4Z"/>',
+ edit:'<path d="M14 5H6a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-6M18 3l3 3-10 10-4 1 1-4Z"/>',
+ find:'<circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/>',
+ close:'<path d="m6 6 12 12M6 18 18 6"/>',
+ bell:'<path d="M4 17h16l-2-4V9a6 6 0 1 0-12 0v4zM10 20q2 2 4 0M12 2V1"/>',
+ exit:'<path d="M12 4H5v16h7m-2-8h11m-4-4 4 4-4 4"/>',
+ user:'<circle cx="12" cy="8" r="4"/><path d="M4 20v-1a8 6 0 0 1 16 0v1"/>',
+ shield:'<path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5zM8 11l3 3 5-5"/>'
+};
+export const line=k=>'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+curves[k]+'</svg>';
+export function popup(title,body){
+ const d=document.createElement('dialog');d.className='pulse-dialog';
+ d.innerHTML='<header><strong>'+escape(title)+'</strong><button type="button" class="dismiss" aria-label="Закрыть">'+line('close')+'</button></header>'+body;
+ document.body.append(d);d.querySelector('.dismiss').onclick=()=>d.close();
+ d.onclose=()=>d.remove();d.addEventListener('click',e=>{if(e.target===d&&e.clientY<d.getBoundingClientRect().top)d.close()});
+ d.showModal();return d
+}
+export function attachMenu(btn,fire,canHide=true){
+ let timer,x,y,block=false;
+ function menu(){
+  clearTimeout(timer);
+  if(!btn.isConnected||btn.disabled||document.querySelector('.send-options'))return;
+  block=true;
+  const actions=[...(canHide?[['eye','Скрыть и отправить']]:[]),['clock','Отправить позже'],['send','Отправить сейчас']];
+  const d=popup('Отправка','<div class="send-options">'+actions.map(([key,label])=>'<button type="button" data-send-mode="'+key+'">'+line(key)+label+'</button>').join('')+'</div>');
+  const act=opt=>{d.close();if(btn.isConnected)fire(opt)};
+  d.querySelector('.send-options').onclick=e=>{
+   const mode=e.target.closest('button')?.dataset.sendMode;if(!mode)return;
+   if(mode!=='clock')return act({hidden:mode==='eye'});
+   const local=ms=>{const t=new Date(ms);return new Date(+t-t.getTimezoneOffset()*60000).toISOString().slice(0,16)};
+   d.querySelector('strong').textContent='Отправить позже';
+   d.querySelector('.send-options').outerHTML='<form class="plan-message"><label>Дата и время на устройстве<input required type="datetime-local" value="'+local(Date.now()+3600000)+'" min="'+local(Date.now()+60000)+'"></label>'+(canHide?'<label class="blur-toggle"><input type="checkbox">Скрыть под размытием</label>':'')+'<p class="auth-note">Сообщение отправится, даже если закрыть NEX.</p><button class="form-primary" type="submit">Запланировать</button></form>';
+   d.querySelector('form').onsubmit=ev=>{
+    ev.preventDefault();const due=new Date(d.querySelector('input').value);
+    if(!(due>Date.now())){d.querySelector('p').textContent='Выберите время в будущем';return}
+    act({hidden:!!d.querySelector('[type=checkbox]')?.checked,due:due.toISOString()})
+   }
+  }
+ }
+ btn.addEventListener('contextmenu',e=>{e.preventDefault();menu()});
+ btn.addEventListener('pointerdown',e=>{if(e.button!==0)return;block=false;x=e.clientX;y=e.clientY;clearTimeout(timer);timer=setTimeout(menu,450)});
+ btn.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-x,e.clientY-y)>12)clearTimeout(timer)});
+ for(const name of ['pointerup','pointercancel','pointerleave'])btn.addEventListener(name,()=>clearTimeout(timer));
+ btn.addEventListener('click',e=>{if(block&&e.detail!==0){e.stopImmediatePropagation();e.preventDefault()}block=false},true);
+ btn.onkeydown=e=>{if(e.key==='ArrowUp'||e.key==='F10'){e.preventDefault();menu()}}
+}
+export function keepLatest(box,contents){
+ let following=true,raf;
+ const near=()=>box.scrollHeight-box.scrollTop-box.clientHeight<78;
+ const snap=()=>{if(following&&!box.closest('[hidden]'))box.scrollTop=box.scrollHeight};
+ const settle=()=>{if(!following)return;cancelAnimationFrame(raf);raf=requestAnimationFrame(snap)};
+ box.addEventListener('wheel',e=>{if(e.deltaY<0)following=false},{passive:true});
+ box.addEventListener('touchmove',()=>{following=false},{passive:true});
+ box.addEventListener('scroll',()=>{if(box.clientHeight)following=near()},{passive:true});
+ const size=new ResizeObserver(settle);size.observe(box);size.observe(contents);
+ contents.addEventListener('load',settle,true);
+ return {end(){following=true;snap();settle()},pause(){following=false},settle}
+}
+export function mobileViewport(tail){
+ const vv=window.visualViewport,app=$('#app');if(!vv)return;
+ const adjust=()=>{
+  const writing=app.classList.contains('dm-mode')&&document.activeElement?.id==='message-body'&&matchMedia('(pointer:coarse)').matches;
+  if(!writing||vv.scale>1.1){app.classList.remove('typing-mode');return}
+  app.style.setProperty('--view-h',Math.round(vv.height)+'px');
+  app.style.setProperty('--view-y',Math.max(0,Math.round(vv.offsetTop))+'px');
+  app.classList.add('typing-mode');
+  tail.settle()
+ };
+ for(const name of ['resize','scroll'])vv.addEventListener(name,adjust,{passive:true});
+ document.addEventListener('focusin',adjust);document.addEventListener('focusout',()=>requestAnimationFrame(adjust));
+ window.addEventListener('resize',adjust)
+}
+export function lightbox(sources,index=0){
+ if(!sources.length)return;
+ const dlg=popup('Фото','<div class="enlarged"><img alt="Фото"><div><button aria-label="Предыдущее">‹</button><span></span><button aria-label="Следующее">›</button></div></div>');
+ dlg.classList.add('lightbox');
+ const show=i=>{index=(i+sources.length)%sources.length;dlg.querySelector('img').src=sources[index];dlg.querySelector('span').textContent=(index+1)+' / '+sources.length};
+ show(index);const buttons=dlg.querySelectorAll('.enlarged button');
+ buttons[0].onclick=()=>show(index-1);buttons[1].onclick=()=>show(index+1);
+ if(sources.length===1)dlg.querySelector('.enlarged div').hidden=true;
+ dlg.onkeydown=e=>{if(e.key==='ArrowRight')show(index+1);if(e.key==='ArrowLeft')show(index-1)};
+ let start;dlg.ontouchstart=e=>start=e.touches[0].clientX;
+ dlg.ontouchend=e=>{const d=e.changedTouches[0].clientX-start;if(Math.abs(d)>52)show(index+(d<0?1:-1))}
+}

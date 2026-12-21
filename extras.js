@@ -1,20 +1,39 @@
-const defaultPrefs={sound:true,popups:true,preview:true};
+const defaultPrefs={sound:true,vibrate:true,popups:true,preview:true};
 export function notificationPrefs(){
  try{return {...defaultPrefs,...JSON.parse(localStorage.getItem('nex.notifications.v1')||'{}')}}catch{return {...defaultPrefs}}
 }
-export function saveNotificationPrefs(p){try{localStorage.setItem('nex.notifications.v1',JSON.stringify(p))}catch{}}
-let context=null;
+export function saveNotificationPrefs(p){try{localStorage.setItem('nex.notifications.v1',JSON.stringify(p));navigator.serviceWorker?.controller?.postMessage({type:'preferences',vibrate:p.vibrate,sound:p.sound})}catch{}}
+let context,primed=false;
 function unlockSound(){
- try{const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return;context ||=new Audio();if(context.state==='suspended')context.resume().catch(()=>{})}catch{}
-}
-document.addEventListener('pointerdown',unlockSound,{passive:true});document.addEventListener('keydown',unlockSound,{passive:true});
-export function playTone(inside=false){
- if(!notificationPrefs().sound)return;
  try{
-  if(!context||context.state!=='running')return;
-  const t=context.currentTime;
-  (inside===true?[490]:[660,880]).forEach((freq,i)=>{const osc=context.createOscillator(),gain=context.createGain();osc.type='sine';osc.frequency.value=freq;gain.gain.setValueAtTime(0,t+i*.09);gain.gain.linearRampToValueAtTime(inside===true?.036:.075,t+i*.09+.025);gain.gain.exponentialRampToValueAtTime(.001,t+i*.09+.22);osc.connect(gain);gain.connect(context.destination);osc.start(t+i*.09);osc.stop(t+i*.09+.25)});
+  const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+  if(!context||context.state==='closed'){context=new AC();primed=false}
+  if(context.state!=='running')context.resume().catch(()=>{});
+  if(!primed){
+   const buffer=context.createBuffer(1,1,context.sampleRate),source=context.createBufferSource();
+   source.buffer=buffer;source.connect(context.destination);source.start(0);
+   primed=context.state==='running'
+  }
  }catch{}
+}
+for(const name of ['pointerdown','pointerup','touchend','click','keydown'])document.addEventListener(name,unlockSound,{passive:true,capture:true});
+document.addEventListener('visibilitychange',()=>{if(context&&!document.hidden)unlockSound()});
+export async function playTone(inside=false){
+ const prefs=notificationPrefs();
+ if(prefs.vibrate&&!document.hidden)try{navigator.vibrate?.(inside?[28]:[70,50,90])}catch{}
+ if(!prefs.sound)return false;
+ try{
+  unlockSound();const ac=context;if(!ac)return false;
+  if(ac.state!=='running')await Promise.race([ac.resume(),new Promise(done=>setTimeout(done,500))]);
+  if(ac.state!=='running')return false;
+  const now=ac.currentTime+.012;
+  for(const [i,f] of (inside?[650]:[790,1054]).entries()){
+   const osc=ac.createOscillator(),gain=ac.createGain(),t=now+.105*i;
+   osc.type='sine';osc.frequency.setValueAtTime(f,t);osc.frequency.exponentialRampToValueAtTime(f*.91,t+.16);
+   gain.gain.setValueAtTime(.001,t);gain.gain.exponentialRampToValueAtTime(inside?.13:.24,t+.018);
+   gain.gain.exponentialRampToValueAtTime(.001,t+(inside?.21:.35));osc.connect(gain);gain.connect(ac.destination);osc.start(t);osc.stop(t+.38)
+  }return true
+ }catch{return false}
 }
 let noticeTimer;
 export function notice(title,body,action=null,{quiet=false}={}){

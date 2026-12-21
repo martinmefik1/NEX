@@ -1,3 +1,4 @@
+import {attachMenu} from './pulse.js?v=120';
 // Every permission starts with a deliberate tap. The native picker hands over selected files only.
 const paths={
  image:'M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2M3 16l5-5 5 5 3-3 5 5M17 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0',
@@ -110,7 +111,19 @@ export function selectMedia(kind,done){
   }else area.innerHTML=sym('file');
   dlg.querySelector('.clip-meta strong').textContent=file.name;
   dlg.querySelector('.clip-meta small').textContent=file.size<1048576?Math.ceil(file.size/1024)+' КБ':(file.size/1048576).toFixed(1)+' МБ';
-  const [back,accept]=dlg.querySelectorAll('.picker-buttons button');back.onclick=menu;accept.onclick=()=>{close();done(file,how)}
+  const [back,accept]=dlg.querySelectorAll('.picker-buttons button');back.onclick=menu;
+  if(kind==='chat'&&how==='image'){
+   dlg.querySelector('.picker-buttons').insertAdjacentHTML('beforebegin','<div class="caption-panel"><textarea maxlength="4000" rows="2" placeholder="Добавить подпись…" aria-label="Подпись"></textarea><label class="blur-toggle"><input type="checkbox">Скрыть фото и подпись</label></div>');
+   dlg.querySelector('.blur-toggle input').onchange=e=>area.classList.toggle('obscured',e.target.checked);
+   area.onclick=()=>{if(area.classList.contains('obscured'))dlg.querySelector('.blur-toggle input').click()}
+  }
+  const go=opt=>{
+   const caption=dlg.querySelector('textarea')?.value.trim()||'';
+   const hidden=!!(opt?.hidden||dlg.querySelector('.blur-toggle input')?.checked);
+   close();done(file,how,{caption,hidden,due:opt?.due})
+  };
+  if(kind==='chat')attachMenu(accept,go,how==='image');
+  accept.onclick=()=>go()
  }
  async function shoot(video){
   screen(head(video?'Видеоистория':'Снять фото')+'<video autoplay muted playsinline></video><span class="shot-clock"></span><div class="shutter-row"><button type="button" class="shot-back">Назад</button><button type="button" class="shutter" aria-label="'+(video?'Записать видео':'Сделать фото')+'" disabled></button><button type="button" class="shot-flip" aria-label="Сменить камеру">'+sym('flip')+'</button></div>','camera');

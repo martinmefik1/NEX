@@ -58,7 +58,7 @@ function setAccess(allowed){
  unlocked=allowed;
  root.hidden=!allowed;root.inert=!allowed;
  gate.hidden=allowed;
- if(!allowed){$('#stories-bar').replaceChildren();storySeq++;
+ if(!allowed){$('#stories-bar').replaceChildren();$('#stories-bar').onclick=null;$('#account-btn').textContent='Профиль';storySeq++;
    closePicker();clearStory();
    for(const k of ['profileName','profileId','profileAvatar','profileColor','profileOfficial','officialPublisher'])delete root.dataset[k];
    $('#nex-notice').hidden=true;photoCache.clear();replacePosts([]);officialSnapshot='';officialReady=false;officialRevision++;window.dispatchEvent(new CustomEvent('nex:channel-update',{detail:{state:'loading'}}));
@@ -549,7 +549,7 @@ let historyLimit=100;
 function leaveThread(){
  historyLimit=100;queueSeq++;
  document.querySelectorAll('.pulse-dialog').forEach(d=>d.close());
- revealed.clear();if($('#outbox-list'))$('#outbox-list').closest('dialog').close();$('#pending-send').hidden=true;
+ revealed.clear();if($('#outbox-list'))$('#outbox-list').closest('dialog').close();$('#pending-send').hidden=true;$('#pending-send').onclick=null;$('#pending-send').replaceChildren();
  if(picking){closePicker();picking=null}
  pin=null;reactions=[];setReply(null);mediaObserver?.disconnect();
  signal(null);clearTimeout(activityTimer);activity=visit=null;cancelVoice();dropFiles();hideMenu();
@@ -824,7 +824,7 @@ function showMenu(m,x,y){
  if(m.media)options.push(['save','Скачать']);
  if(!threadRows.has(m.id)&&!m.media)options.unshift(['view','Посмотреть']);
  if(own||peer||activeRoom?.owner_id===user.id)options.push(['pin',m.pinned_at?'Открепить':'Закрепить']);
- if(own||activeRoom&&canManage(activeRoom))options.push(['delete','Удалить']);
+ if(own||canManage(activeRoom))options.push(['delete','Удалить']);
  putMenu('<div class="mark-strip">'+marks.map(mark=>'<button data-emoji="'+mark+'">'+mark+'</button>').join('')+'</div><div class="menu-name">'+new Date(m.created_at).toLocaleString(locale(),{dateStyle:'medium',timeStyle:'short'})+'</div>'+options.map(menuItem).join(''),x,y);
 }
 const listBox=$('#private-messages');
@@ -910,7 +910,7 @@ async function sendSticker(i){
 $('#message-body').addEventListener('focus',closeStickers);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeStickers();if(dialog.open&&dialog.parentElement!==document.body&&!enrollment&&!issuedCodes)dialog.close()}});
 function openPeer(p){leaveThread();closeStickers();if(!p||!profile)return;if(getPrefs({k:'dm',t:p.id}).flagged)updatePref({k:'dm',t:p.id},{flagged:false});activeRoom=null;$('#private-compose').hidden=false;$('#private-note').textContent='Личная переписка · доступ только участникам';peer=p;lastRender='';$('#message-body').value='';$('#message-status').textContent='';$('#peer-avatar').innerHTML=avatarInner(p);setProfileColor($('#peer-avatar'),avatarColor(p));$('#peer-name').innerHTML=esc(p.display_name)+verified(p);$('#peer-username').textContent=p.is_official?'Официальный аккаунт NEX':p.status_text||'@'+p.username;$('#private-messages').innerHTML='<div class="empty-search">Загрузка…</div>';root.classList.add('in-chat','dm-mode');$('#channel-row').classList.remove('selected');if(dialog.open)dialog.close();if(matchMedia('(max-width:700px)').matches&&location.hash!=='#dm')history.pushState({screen:'dm'},'','#dm');renderChats();statusLine();checkVisit();messages();readQueue()}
-function closePeer(){leaveThread();closeStickers();peer=null;activeRoom=null;$('#private-compose').hidden=false;lastRender='';root.classList.remove('dm-mode','in-chat');$('#private-messages').textContent='';$('#message-body').value='';if(location.hash==='#dm')history.replaceState(null,'',location.pathname+location.search);renderChats()}
+function closePeer(){if(activeRoom&&dialog.open&&dialog.querySelector('.room-hero,#nex-room-invite,#room-editor'))dialog.close();leaveThread();closeStickers();peer=null;activeRoom=null;$('#private-compose').hidden=false;lastRender='';root.classList.remove('dm-mode','in-chat');$('#private-messages').textContent='';$('#message-body').value='';if(location.hash==='#dm')history.replaceState(null,'',location.pathname+location.search);renderChats()}
 
 let rooms=[],roomLast=new Map(),activeRoom=null,roomRefreshing=false,issuedCodes=null,recoveryChecked=false,qrRun=0,seenIncoming=new Set(),pendingTarget=null;
 try{
@@ -1031,7 +1031,7 @@ async function scanQR(){
 function devices(){const d=deviceInfo();modal('Устройства','<div class="device-card"><span>'+d.icon+'</span><div><strong>'+esc(d.platform)+' · '+esc(d.browser)+'</strong><small>Текущее устройство</small></div></div><p class="auth-note">На компьютере откройте вход по QR-коду. Сканируйте код только со своего компьютера. После сканирования введите пароль на ПК.</p>'+(handheld()?'<button class="form-primary" data-nex="scan-qr">Сканировать QR-код</button>':'')+'<button class="setting-row" data-nex="security">Защита аккаунта <span>›</span></button><button class="setting-row danger" data-nex="logout-other">Завершить другие сеансы</button><p class="form-error" id="account-error" role="status"></p>')}
 
 async function notifications(){
- const p=notificationPrefs();modal('Уведомления и звуки','<div class="settings-section"><label class="switch-row"><span><strong>Звук сообщений</strong><small>Мягкий сигнал нового сообщения</small></span><input type="checkbox" data-notification="sound" '+(p.sound?'checked':'')+'></label><label class="switch-row"><span><strong>Всплывающие уведомления</strong><small>Показывать уведомление в NEX</small></span><input type="checkbox" data-notification="popups" '+(p.popups?'checked':'')+'></label><label class="switch-row"><span><strong>Предпросмотр сообщений</strong><small>Имя отправителя и текст</small></span><input type="checkbox" data-notification="preview" '+(p.preview?'checked':'')+'></label><label class="switch-row"><span><strong>Вибрация</strong><small>'+(typeof navigator.vibrate==='function'?'Короткая в чате, двойная вне чата':'Браузер не поддерживает вибрацию. Для push проверьте настройки телефона.')+'</small></span><input type="checkbox" data-notification="vibrate" '+(p.vibrate?'checked':'')+' '+(typeof navigator.vibrate==='function'?'':'disabled')+'></label><button class="setting-row" data-nex="test-notification">Проверить звук и уведомление <span>›</span></button></div><div class="settings-section"><h3>Уведомления устройства</h3><div id="push-status" class="auth-note">Проверяем подписку…</div><button class="form-primary" data-nex="push-on">Включить push-уведомления</button><button class="form-alt" data-nex="push-off">Отключить на этом устройстве</button><p class="auth-note">На iPhone: Safari → Поделиться → На экран «Домой». Откройте NEX с иконки и нажмите «Включить push-уведомления».</p></div><p class="form-error" id="account-error" role="status"></p>');
+ const p=notificationPrefs();modal('Уведомления и звуки','<div class="settings-section"><label class="switch-row"><span><strong>Звук сообщений</strong><small>Мягкий сигнал нового сообщения</small></span><input type="checkbox" data-notification="sound" '+(p.sound?'checked':'')+'></label><label class="switch-row"><span><strong>Всплывающие уведомления</strong><small>Показывать уведомление в NEX</small></span><input type="checkbox" data-notification="popups" '+(p.popups?'checked':'')+'></label><label class="switch-row"><span><strong>Предпросмотр сообщений</strong><small>Имя отправителя и текст</small></span><input type="checkbox" data-notification="preview" '+(p.preview?'checked':'')+'></label><label class="switch-row"><span><strong>Вибрация</strong><small>'+(typeof navigator.vibrate==='function'?'Короткая в чате, двойная вне чата':'Браузер не поддерживает вибрацию. Для push проверьте настройки телефона.')+'</small></span><input type="checkbox" data-notification="vibrate" '+(p.vibrate?'checked':'')+' '+(typeof navigator.vibrate==='function'?'':'disabled')+'></label><button class="setting-row" data-nex="test-notification">Проверить сигнал <span>›</span></button></div><div class="settings-section"><h3>Уведомления устройства</h3><div id="push-status" class="auth-note">Проверяем подписку…</div><button class="form-primary" data-nex="push-on">Включить push-уведомления</button><button class="form-alt" data-nex="push-off">Отключить на этом устройстве</button><p class="auth-note">На iPhone: Safari → Поделиться → На экран «Домой». Откройте NEX с иконки и нажмите «Включить push-уведомления».</p></div><p class="form-error" id="account-error" role="status"></p>');
  try{const s=await activeSubscription();if($('#push-status'))$('#push-status').textContent=s?'Уведомления устройства включены':pushSupported()?'Уведомления устройства выключены':'Для push установите NEX на главный экран iPhone.'}catch{if($('#push-status'))$('#push-status').textContent='Не удалось проверить подписку.'}
  try{await callPush('key');if($('#push-status'))$('#push-status').textContent+=' · сервер готов'}catch{if($('#push-status'))$('#push-status').textContent+=' · сервер push недоступен'}
 }
@@ -1306,7 +1306,7 @@ function quote(m){
 }
 function setReply(m){
  replyTo=m;const el=$('#reply-bar');el.hidden=!m;
- if(m){el.querySelector('span').textContent=preview(m);$('#message-body').focus()}
+ if(m){el.querySelector('span').textContent=preview(m);$('#message-body').focus({preventScroll:true})}
 }
 $('#reply-bar').onclick=()=>setReply(null);
 function forward(m,card=null){
@@ -1454,7 +1454,12 @@ async function roomInfo(){
 
 async function openTarget(target){
  if(!unlocked)return;const [kind,id]=String(target).split(':');if(!/^[a-f0-9-]{36}$/i.test(id||''))return;
- if(kind==='room'){const r=await sb.from('nex_rooms').select('*').eq('id',id).maybeSingle();if(r.data)openRoom(r.data)}
+ if(kind==='room'){
+  const existing=rooms.find(x=>x.id===id);
+  if(existing){openRoom(existing);return}
+  const r=await sb.from('nex_rooms').select('*').eq('id',id).maybeSingle();
+  if(r.data){openRoom(r.data);refreshRooms()}
+ }
  else if(kind==='dm'){const p=await sb.from('nex_profiles').select(columns).eq('id',id).maybeSingle();if(p.data)openPeer(p.data)}
 }
 async function onIncoming(m,kind){
@@ -1463,7 +1468,9 @@ async function onIncoming(m,kind){
  const origin={k:kind,t:m.room_id||m.sender_id};
  if(getPrefs(origin).muted)return;
  if(watching(origin)){playTone(true);return}
- const g=generation,p=await sb.from('nex_profiles').select(columns).eq('id',m.sender_id).maybeSingle();
+ const g=generation;
+ const local=chats.find(x=>x.person.id===m.sender_id)?.person;
+ const p=local?{data:local}:await sb.from('nex_profiles').select(columns).eq('id',m.sender_id).maybeSingle();
  if(watching(origin)){playTone(true);return}
  if(document.hidden&&await activeSubscription().catch(()=>null))return;
  if(g!==generation||!unlocked)return;
@@ -1530,7 +1537,9 @@ async function syncSession(session){
     .on('postgres_changes',{event:'INSERT',schema:'public',table:'nex_messages',filter:'recipient_id=eq.'+id},p=>{if(g===generation){refresh();onIncoming(p.new,'dm')}})
     .on('postgres_changes',{event:'INSERT',schema:'public',table:'nex_messages',filter:'sender_id=eq.'+id},()=>{if(g===generation)refresh()})
     .on('postgres_changes',{event:'INSERT',schema:'public',table:'nex_room_messages'},p=>{if(g===generation){refreshRooms();onIncoming(p.new,'room')}})
-    .on('postgres_changes',{event:'INSERT',schema:'public',table:'nex_room_members',filter:'user_id=eq.'+id},()=>{if(g===generation)refreshRooms()})
+    .on('postgres_changes',{event:'INSERT',schema:'public',table:'nex_room_members'},()=>{if(g===generation)refreshRooms()})
+    .on('postgres_changes',{event:'UPDATE',schema:'public',table:'nex_room_members'},p=>{if(g===generation&&p.new?.is_admin!==p.old?.is_admin)refreshRooms()})
+    .on('postgres_changes',{event:'UPDATE',schema:'public',table:'nex_rooms'},()=>{if(g===generation)refreshRooms()})
     .on('postgres_changes',{event:'*',schema:'public',table:'nex_official_posts'},()=>{if(g===generation)refreshOfficialPosts()})
     .on('postgres_changes',{event:'DELETE',schema:'public',table:'nex_messages'},p=>{if(g===generation)forgetMessage(p.old.id,false)})
     .on('postgres_changes',{event:'DELETE',schema:'public',table:'nex_room_messages'},p=>{if(g===generation)forgetMessage(p.old.id,true)})
@@ -1732,7 +1741,7 @@ document.addEventListener('submit',async e=>{
    try{await addMembers(r.data,ids)}catch(e){openRoom(r.data);notice('Группа создана','Не удалось добавить всех участников. Добавьте их в информации о чате.',()=>roomInfo(),{quiet:true});refreshRooms();return}
    pickedMembers.clear();roomDraft=null;openRoom(r.data);refreshRooms();
   }else if(formId==='nex-room-invite'){
-   if(!activeRoom||activeRoom.owner_id!==user.id&&!canManage(activeRoom))return;const ids=await resolveMembers(d.get('usernames'));if(!ids.length){error('Выберите хотя бы одного пользователя.');return}await addMembers(activeRoom,ids);pickedMembers.clear();roomDraft=null;refreshRooms();await roomInfo();
+   if(!canManage(activeRoom))return;const ids=await resolveMembers(d.get('usernames'));if(!ids.length){error('Выберите хотя бы одного пользователя.');return}await addMembers(activeRoom,ids);pickedMembers.clear();roomDraft=null;refreshRooms();await roomInfo();
   }else if(formId==='nex-reset'){
    const r=await sb.auth.resetPasswordForEmail(String(d.get('email')).trim(),{redirectTo:REDIRECT});if(r.error)throw r.error;
    modal('Проверьте почту','<p class="auth-note">Если аккаунт существует, придёт ссылка для восстановления пароля.</p>'+alt('login','Ко входу'));
@@ -1907,14 +1916,15 @@ function sharedPanel(members=''){
 function wireShared(c){
  const panel=$('.shared-panel');if(!panel)return;
  const roster=panel.querySelector('.roster'),body=panel.querySelector('.shared-items');
- let data,done,mode,revision=0;
+ let data,done,mode,revision=0,observer;
  async function render(){
   const rev=++revision;
+  observer?.disconnect();
   if(!current(c)||!body.isConnected||mode==='members')return;
   body.className='shared-items tab-'+mode;
   body.replaceChildren();
   if(mode==='phone'){
-   const numbers=new Map(),actors=new Set([user.id,...(c.k==='dm'?[c.t]:[])]);
+   const numbers=new Map(),actors=new Set(c.k==='dm'?[user.id,c.t]:[]);
    for(const m of data){
     if(!canSee(m))continue;
     const handle=sharedUsername(m.body);if(handle)actors.add('@'+handle);
@@ -1925,12 +1935,24 @@ function wireShared(c){
     const cards=await sb.from('nex_profiles').select('id').in('username',handles.slice(0,100));
     for(const p of cards.data||[])actors.add(p.id)
    }
-   const contacts=await sb.from('nex_card_numbers').select('actor,number_text,visible').eq('visible',true).in('actor',[...actors].filter(x=>!x.startsWith('@')));
+   const ids=[...actors].filter(x=>!x.startsWith('@'));
+   const contacts=ids.length?await sb.from('nex_card_numbers').select('actor,number_text,visible').eq('visible',true).in('actor',ids):{};
    if(rev!==revision||!body.isConnected)return;
    for(const p of contacts.data||[])if(p.visible&&p.number_text)numbers.set(p.number_text.replace(/\D/g,''),[p.number_text,p.actor===user.id?'Ваш номер':p.actor===peer?.id?peer.display_name:'Из карточки контакта']);
    for(const [num,[value,label]] of numbers)if(num.length>=9&&num.length<=15)body.insertAdjacentHTML('beforeend','<a href="tel:'+(value.startsWith('+')?'+':'')+num+'">'+esc(value)+'<small>'+esc(label)+'</small></a>')
   }else{
    const records=data.filter(x=>x.media===mode);
+   if(mode==='photo'){
+    observer=new IntersectionObserver((entries,io)=>{
+     for(const entry of entries){
+      if(!entry.target.isConnected||rev!==revision){io.unobserve(entry.target);continue}
+      if(entry.isIntersecting){io.unobserve(entry.target);entry.target.fetchPhoto()}
+     }
+    });
+    const io=observer;
+    const cleanup=new MutationObserver(()=>{if(!panel.isConnected||!dialog.open){io.disconnect();cleanup.disconnect()}});
+    cleanup.observe(dialog,{childList:true,subtree:true,attributes:true,attributeFilter:['open']});
+   }
    for(const m of records){
     const card=document.createElement('div');card.className='shared-card';body.append(card);
     const open=async()=>{
@@ -1947,10 +1969,7 @@ function wireShared(c){
     card.innerHTML='<button class="load-shared">'+(!canSee(m)?line('eye')+' Скрыто':mode==='file'?esc(m.body):mode==='voice'?'▶ Голосовое':mode==='round'?'▶ Кружок':'Фото')+'<small>'+esc(fullDate(m.created_at))+'</small></button>';
     card.firstElementChild.onclick=()=>{revealed.add(m.id);open()};
     if(mode==='photo'&&canSee(m)){
-     const io=new IntersectionObserver(entries=>{
-      if(!card.isConnected||rev!==revision){io.disconnect();return}
-      if(entries[0].isIntersecting){io.disconnect();open()}
-     });io.observe(card)
+     card.fetchPhoto=open;observer.observe(card)
     }
    }
   }
@@ -1970,6 +1989,10 @@ let storySeq=0;
 async function loadStories(){
  if(!unlocked||!profile||document.hidden)return;
  const bar=$('#stories-bar'),seq=++storySeq,g=generation;
+ if(!bar.children.length){
+  bar.innerHTML='<div class="story-person"><button data-author="'+profile.id+'">'+avatar(profile)+'<span>Моя история</span></button><button id="new-story" aria-label="Добавить историю">'+line('plus')+'</button></div>';
+  bar.onclick=()=>{shownProfile=profile;composeFeed(true)}
+ }
  const list=await sb.from('nex_feed').select('id,author,body,story,created_at,has_photo,clip').eq('story',true).gt('created_at',new Date(Date.now()-86400000).toISOString()).order('created_at',{ascending:false}).limit(300);
  if(g!==generation||seq!==storySeq||list.error)return;
  const live=list.data.filter(x=>x.story&&Date.now()-Date.parse(x.created_at)<86400000);
@@ -1981,7 +2004,7 @@ async function loadStories(){
   const own=p.id===user.id,available=live.some(x=>x.author===p.id);
   return '<div class="story-person"><button data-author="'+p.id+'" class="'+(available?'ring':'')+'">'+avatar(p)+'<span>'+(own?'Моя история':esc(p.display_name))+'</span></button>'+(own?'<button id="new-story" aria-label="Добавить историю">'+line('plus')+'</button>':'')+'</div>'
  }).join('');
- const left=bar.scrollLeft;bar.innerHTML=html;bar.scrollLeft=left;
+ const left=bar.scrollLeft;if(bar.innerHTML!==html){bar.innerHTML=html;bar.scrollLeft=left}
  bar.onclick=e=>{
   const b=e.target.closest('button');if(!b)return;
   const id=b.dataset.author||user.id;
@@ -1992,7 +2015,7 @@ async function loadStories(){
  }
 }
 setInterval(loadStories,30000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&unlocked){loadStories();readQueue();refreshRooms()}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&unlocked){loadStories();readQueue()}});
 function showCover(el,value){
  if(!el)return;
  const src=safeAvatar({avatar_url:value});

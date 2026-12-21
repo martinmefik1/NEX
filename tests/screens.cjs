@@ -31,7 +31,7 @@ const origFrom=sb.from;
 sb.from=name=>{
  const q=origFrom(name);
  q.insert=async row=>{window.sent.push(row);return {}};
- q.maybeSingle=async()=>({data:partner});
+ q.maybeSingle=async()=>({data:name==='nex_official_posts'?{photo:me.avatar_url,gallery:[partner.avatar_url]}:partner});
  return q
 };
 window.showMedia=async()=>{
@@ -44,7 +44,24 @@ window.showMedia=async()=>{
  await loadThread();
 };
 window.group=()=>{const r={id:'g1',owner_id:'me',kind:'group',title:'Прогулки по Москве',stats:{members:2,online:2,manager:true}};rooms=[r];openRoom(r);return roomInfo()};
-window.stories=loadStories;
+window.stories=async()=>{
+ const make=async(n,i)=>{
+  const image=new Image(),canvas=document.createElement('canvas');
+  canvas.width=canvas.height=240;
+  image.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(stickerArt(n,i).replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" '));
+  await image.decode();const ctx=canvas.getContext('2d');ctx.fillStyle=['#dddafa','#ffe3cc','#bbefe1'][n];ctx.fillRect(0,0,240,240);ctx.drawImage(image,0,0,240,240);return canvas.toDataURL('image/jpeg',.91)
+ };
+ me.avatar_url=await make(0,0);partner.avatar_url=await make(1,1);
+ $('#account-btn').innerHTML=avatar(profile)+'<span>'+esc('@'+profile.username)+'</span>';
+ label('Подключено к NEX');renderChats();
+ await loadStories();
+};
+window.incomingQA=onIncoming;
+window.albumsQA=()=>{
+ replacePosts([{id:927,title:'Тестовая публикация',body:'Новый альбом',photo_version:'uuid',gallery_size:1,created_at:postTime}]);
+ officialChanged('ready');
+};
+window.resetDialog=()=>{openPeer(partner);return loadThread()};
 window.addSecret=async()=>{threadData.push({id:'mH',body:'Скрытое сообщение',hidden_body:'Встречаемся в парке',sender_id:'me',created_at:postTime});await loadThread()};
 window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(partner),created_at:postTime});return loadThread()};
 `;
@@ -231,14 +248,44 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  assert.equal(await page.locator('.clip-meta strong').innerText(),'Note.txt');
  await page.locator('.picker-close').click();
  console.log('Camera photo and document preview passed');
+ await page.evaluate(()=>window.resetDialog());
+ await page.waitForSelector('.media-slot img');
+ await page.waitForTimeout(320);
+ const gap=await page.locator('#private-scroll').evaluate(el=>el.scrollHeight-el.scrollTop-el.clientHeight);
+ assert(gap<4,'last message gap '+gap);
+ await page.locator('#private-scroll').evaluate(el=>el.scrollTop=0);
+ await page.waitForTimeout(150);
+ assert.equal(await page.locator('#private-scroll').evaluate(el=>el.scrollTop),0);
+ console.log('Reopen + image load follow bottom and manual scroll passed');
+ await page.evaluate(()=>{
+  window.patterns=[];window.tones=[];
+  Object.defineProperty(navigator,'vibrate',{configurable:true,value:x=>{window.patterns.push(x);return true}});
+  const original=OscillatorNode.prototype.start;
+  OscillatorNode.prototype.start=function(...args){window.tones.push(this.context.state);return original.apply(this,args)}
+ });
+ await page.evaluate(()=>window.incomingQA({id:'i1',sender_id:'p1',body:'Добрый день'},'dm'));
+ await page.waitForFunction(()=>window.tones.length>0);
+ assert(!(await page.locator('#nex-notice').isVisible()));
+ await page.evaluate(()=>window.incomingQA({id:'i2',sender_id:'p2',body:'Скрытое сообщение',hidden_body:'Не показывать'},'dm'));
+ await page.waitForFunction(()=>window.tones.length===3);
+ assert.deepEqual(await page.evaluate(()=>window.patterns),[[28],[70,50,90]]);
+ assert.deepEqual(await page.evaluate(()=>window.tones),['running','running','running']);
+ assert(!(await page.locator('#nex-notice').innerText()).includes('Не показывать'));
+ await page.locator('.notice-close').click();
+ console.log('Web Audio running, vibration API calls, no in-chat banner and hidden preview passed');
  await page.locator('#thread-find').click();
  await page.locator('.pulse-search').fill('гулять');
  await page.waitForSelector('.history-results mark');
+ await shot('search');
  await page.locator('.history-results button').first().click();
  await page.waitForSelector('[data-message=m1] mark');
  await page.locator('#message-body').fill('Встречаемся в парке');
- await page.locator('.send-btn').click({button:'right'});
+ const boxSend=await page.locator('.send-btn').boundingBox();
+ await touch('touchStart',boxSend.x+18,boxSend.y+18);
  await page.waitForSelector('.send-options');
+ await touch('touchEnd');
+ await page.waitForTimeout(180);
+ assert.equal(await page.evaluate(()=>window.sent.some(m=>m.hidden_body==='Встречаемся в парке')),false);
  await shot('send');
  await page.locator('[data-send-mode=eye]').click();
  await page.waitForFunction(()=>window.sent.some(m=>m.hidden_body==='Встречаемся в парке'&&m.body==='Скрытое сообщение'));
@@ -254,16 +301,38 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  await page.locator('[data-nex=back]').click();
  await page.evaluate(()=>window.stories());
  await page.waitForSelector('[data-author=p1]');
- await page.waitForTimeout(300);
+ await page.locator('#float-hint').waitFor({state:'detached'});
+ await page.waitForSelector('#stories-bar img');
  await shot('stories');
  await page.locator('[data-author=p1]').click();
  await page.waitForSelector('.story-view');
  await page.locator('#account-dialog [aria-label="Закрыть"]').click();
+ await page.evaluate(()=>window.albumsQA());
+ await page.locator('#channel-row').click();
+ await page.locator('[data-album]').click();
+ await page.locator('.enlarged button').last().click();
+ assert.equal(await page.locator('.enlarged span').innerText(),'2 / 2');
+ await page.locator('.pulse-dialog .dismiss').click();
+ await page.locator('.workspace [data-action=back]').click();
+ console.log('Official album pagination passed');
  await page.locator('.real-chat').click({button:'right'});
  await page.waitForSelector('#msg-menu [data-cmd=pin]');
  await page.keyboard.press('Escape');
  await page.locator('#account-btn').click();
  await page.locator('[data-social=edit]').click();
+ const pickLocal=async selector=>{
+  await page.locator(selector).click();
+  const [dialog]=await Promise.all([page.waitForEvent('filechooser'),page.locator('[data-pick=image]').click()]);
+  await dialog.setFiles('icons/icon-192.png');
+  await page.waitForSelector('.media-preview img');
+  await page.locator('.picker-buttons .form-primary').click()
+ };
+ await pickLocal('[data-photo-for=cover]');
+ await page.waitForSelector('.profile-editor.has-cover');
+ await page.locator('[data-clear-cover]').click();
+ await pickLocal('[data-photo-for=avatar]');
+ await page.waitForFunction(()=>!!document.querySelector('#nex-profile').avatarData);
+ console.log('Profile cover and custom avatar preview passed');
  const grad=()=>page.locator('.profile-editor').evaluate(el=>getComputedStyle(el,'::before').backgroundImage);
  const before=await grad();
  await page.locator('[name=profile_color][value=teal]').check();
@@ -304,7 +373,14 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  await page.locator('#account-dialog [aria-label="Закрыть"]').click();
  await page.locator('[data-nex=find]').click();
  await page.locator('[data-nex=create-group]').click();
+ await pickLocal('[data-photo-for=room]');
+ await page.waitForSelector('.room-photo img');
+ await page.locator('[name=usernames]').fill('@alice');
+ await page.waitForTimeout(280);
  await page.locator('input[name=picked]').check();
+ assert.equal(await page.locator('[name=usernames]').inputValue(),'');
+ assert.equal(await page.locator('input[name=picked]:checked').count(),1);
+ console.log('Member @ID and room photo selection passed');
  assert.equal(await page.locator('[name=usernames]').count(),1);
  await page.locator('#account-dialog [aria-label="Закрыть"]').click();
  await page.evaluate(()=>window.group());

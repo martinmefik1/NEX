@@ -149,3 +149,21 @@ mark{color:#2e2105;background:#ffdc76;border-radius:4px;box-shadow:0 0 0 1px #ff
 }
 @media (prefers-reduced-motion:reduce){.pulse-dialog{animation:none}}
 
+/* Keep every shared category visible on small screens. */
+.shared-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;overflow:visible}
+.shared-tabs button{font-size:clamp(12px,3.3vw,14px);padding:10px 1px;line-height:1.2}
+.shared-tabs:not(:has([data-tab=members])){display:flex;flex-wrap:wrap;justify-content:center}
+.shared-tabs:not(:has([data-tab=members])) button{flex:1 0 max-content;padding-inline:9px}
+.shared-tabs button:hover{color:var(--text);background:var(--panel)}
+.earlier-news{font-size:14px;line-height:1.5}
+.earlier-news summary{cursor:pointer;color:var(--accent);padding:10px 0;font-weight:600;user-select:none}
+.post .earlier-news p{white-space:pre-wrap;overflow-wrap:anywhere}
+.room-person .presence-wrap{display:inline-grid;flex-shrink:0;align-items:center;justify-content:center}
+.room-person .view-member .presence-wrap.present{overflow:visible}
+.room-person .role-badge{white-space:nowrap;flex-shrink:0}
+#nex-profile .profile-editor .person-avatar:has(img){overflow:hidden}
+.story-person [data-author]>.person-avatar{position:relative}
+@media(min-width:421px){
+ .shared-tabs:not(:has([data-tab=members])) button{padding-inline:6px}
+}
+

@@ -32,6 +32,12 @@ function theme(){document.body.dataset.theme=prefs.theme;const dark=['dark','mid
 function muteUI(){$('#mute-button [data-icon]').dataset.icon=prefs.muted?'belloff':'bell';$('#mute-button [data-icon]').innerHTML=icon(prefs.muted?'belloff':'bell');$('#mute-label').textContent=prefs.muted?'Включить уведомления':'Выключить уведомления'}
 let newsState='loading';
 const postMarkup=new WeakMap();
+function channelCopy(text,query){
+ const marker='\n\nПредыдущие обновления\n\n';
+ const split=text.indexOf(marker);
+ if(split<0)return '<p>'+highlighted(text,query)+'</p>';
+ return '<p>'+highlighted(text.slice(0,split),query)+'</p><details class="earlier-news" '+(query?'open':'')+'><summary>Предыдущие обновления</summary><p>'+highlighted(text.slice(split+marker.length),query)+'</p></details>'
+}
 function renderPosts(q=''){
  const query=q.trim().toLowerCase(),filtered=posts.filter(p=>(p.title+' '+p.body).toLowerCase().includes(query)),publisher=$('#app').dataset.officialPublisher==='true';
  let day='';
@@ -50,7 +56,7 @@ function renderPosts(q=''){
  const divider=p.date!==day?'<div class="date-divider"><time datetime="'+esc(p.date)+'">'+date(p.date)+'</time></div>':'';
  day=p.date;
  if(divider)place(p.date,divider);
- place(p.id,'<article class="post" data-post-id="'+esc(p.id)+'"><div class="post-author">NEX '+verified+'</div>'+(p.photo_version?'<button class="post-album" data-album="'+esc(p.id)+'"><img class="post-photo"  data-photo="'+esc(p.photo_version)+'" data-id="'+esc(p.id)+'" alt="Фотография публикации">'+(p.gallery_size?'<span>Смотреть все фото · '+(p.gallery_size+1)+'</span>':'')+'</button>':p.art?'<div class="post-art"><div class="art-mark">NEX<span>.</span></div><div class="art-caption">MESSENGER · 01</div></div>':'')+(p.title?'<h3>'+highlighted(p.title,query)+'</h3>':'')+'<p>'+highlighted(p.body,query)+'</p><div class="post-meta"><div class="post-actions"><button data-action="copy" data-post="'+esc(p.id)+'" aria-label="Копировать публикацию">'+icon('copy')+' Копировать</button>'+(publisher?'<button data-nex="official-edit" data-id="'+esc(p.id)+'">Изменить</button><button class="post-remove" data-nex="official-delete" data-id="'+esc(p.id)+'">Удалить</button>':'')+'</div><time datetime="'+esc(p.created_at)+'">'+new Date(p.created_at).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})+'</time></div></article>');
+ place(p.id,'<article class="post" data-post-id="'+esc(p.id)+'"><div class="post-author">NEX '+verified+'</div>'+(p.photo_version?'<button class="post-album" data-album="'+esc(p.id)+'"><img class="post-photo"  data-photo="'+esc(p.photo_version)+'" data-id="'+esc(p.id)+'" alt="Фотография публикации">'+(p.gallery_size?'<span>Смотреть все фото · '+(p.gallery_size+1)+'</span>':'')+'</button>':p.art?'<div class="post-art"><div class="art-mark">NEX<span>.</span></div><div class="art-caption">MESSENGER · 01</div></div>':'')+(p.title?'<h3>'+highlighted(p.title,query)+'</h3>':'')+channelCopy(p.body,query)+'<div class="post-meta"><div class="post-actions"><button data-action="copy" data-post="'+esc(p.id)+'" aria-label="Копировать публикацию">'+icon('copy')+' Копировать</button>'+(publisher?'<button data-nex="official-edit" data-id="'+esc(p.id)+'">Изменить</button><button class="post-remove" data-nex="official-delete" data-id="'+esc(p.id)+'">Удалить</button>':'')+'</div><time datetime="'+esc(p.created_at)+'">'+new Date(p.created_at).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})+'</time></div></article>');
  }
  while(cursor){const next=cursor.nextElementSibling;cursor.remove();cursor=next}
  if(!filtered.length)list.innerHTML='<div class="empty-search">'+(newsState==='loading'?'Загрузка публикаций…':newsState==='error'?'Не удалось загрузить канал. <button class="text-btn" data-nex="official-refresh">Повторить</button>':query?'Публикации не найдены':'В канале пока нет публикаций')+'</div>';
@@ -60,12 +66,16 @@ function updateNewsUI(e){
  newsState=e?.detail?.state||'ready';
  const last=posts.at(-1),timeline=$('#timeline'),near=timeline.scrollHeight-timeline.scrollTop-timeline.clientHeight<140;
  $('#official-compose').hidden=$('#app').dataset.officialPublisher!=='true';
- $('#preview').textContent=last?(last.title||last.body||'Фото'):channel.description;$('#list-date').textContent=last?date(last.date,true):'';
+ $('#preview').innerHTML=highlighted(last?(last.title||last.body||'Фото'):channel.description,$('#chat-search').value);$('#list-date').textContent=last?date(last.date,true):'';
  renderPosts($('#post-query').value);renderList();
  if((near||e?.detail?.scroll)&&!$('#post-query').value)timeline.scrollTop=timeline.scrollHeight;
 }
-function renderList(){const q=$('#chat-search').value.trim().toLowerCase(),visible=!$('.folder[data-action=groups]')?.classList.contains('active')&&(channel.name+' '+channel.description+' '+posts.map(p=>p.title+' '+p.body).join(' ')).toLowerCase().includes(q);$('#channel-row').hidden=!visible;$('#empty-search').hidden=visible;$('.count').textContent=visible?'1':'0'}
-function openChannel(push=true){$('#app').classList.add('in-chat');$('#channel-row').classList.add('selected');if(mobile.matches&&push&&history.state?.screen!=='channel')history.pushState({screen:'channel'},'', '#nex');}
+function renderList(){const q=$('#chat-search').value.trim().toLowerCase(),visible=!$('.folder[data-action=groups]')?.classList.contains('active')&&(channel.name+' '+channel.description+' '+posts.map(p=>p.title+' '+p.body).join(' ')).toLowerCase().includes(q);const last=posts.at(-1);$('#preview').innerHTML=highlighted(last?(last.title||last.body||'Фото'):channel.description,q);$('#channel-row').hidden=!visible;$('#empty-search').hidden=visible;$('.count').textContent=visible?'1':'0'}
+let followChannel=true;
+const channelScroll=$('#timeline');
+channelScroll.addEventListener('scroll',()=>{if(channelScroll.clientHeight)followChannel=channelScroll.scrollHeight-channelScroll.scrollTop-channelScroll.clientHeight<120},{passive:true});
+channelScroll.addEventListener('load',()=>{if(followChannel&&!$('#post-query').value)channelScroll.scrollTop=channelScroll.scrollHeight},true);
+function openChannel(push=true){$('#app').classList.add('in-chat');$('#channel-row').classList.add('selected');followChannel=true;channelScroll.scrollTop=channelScroll.scrollHeight;if(mobile.matches&&push&&history.state?.screen!=='channel')history.pushState({screen:'channel'},'', '#nex');}
 function closeChannel(){if(mobile.matches&&history.state?.screen==='channel'){history.back();return}$('#app').classList.remove('in-chat');$('#channel-row').classList.remove('selected');closeSearch()}
 function closeSearch(){$('#post-search').hidden=true;$('#post-query').value='';renderPosts()}
 const panel=$('#settings-panel'),side=$('.sidebar');

@@ -1,10 +1,10 @@
-import {extraPanel,applyFlow,renewMotion} from './flow.js?v=140';
-import {highlighted} from './pulse.js?v=140';
-import {selectMedia,sym} from './capture.js?v=140';
-import {languages,language,chooseLanguage,locale} from './languages.js?v=140';
-import {load,save} from './store.js?v=140';
-import {badge} from './identity.js?v=140';
-import {channel,posts} from './news.js?v=140';
+import {extraPanel,applyFlow,renewMotion} from './flow.js?v=150';
+import {highlighted} from './pulse.js?v=150';
+import {selectMedia,sym} from './capture.js?v=150';
+import {languages,language,chooseLanguage,locale} from './languages.js?v=150';
+import {load,save} from './store.js?v=150';
+import {badge} from './identity.js?v=150';
+import {channel,posts} from './news.js?v=150';
 const $=s=>document.querySelector(s),prefs=load(),media=matchMedia('(prefers-color-scheme: dark)'),mobile=matchMedia('(max-width:700px)');
 const paths={settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/><circle cx="12" cy="12" r="8"/>',search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>',chat:'<path d="M21 11.5a8.4 8.4 0 0 1-9 8.5 10 10 0 0 1-4-.8L3 21l1.8-5A8.4 8.4 0 0 1 3 11.5a9 9 0 0 1 18 0Z"/>',pin:'<path d="m8 3 8 8-3 1-3 5-3-3-4 4m7-1-2 5"/>',back:'<path d="m14 6-6 6 6 6"/>',chevron:'<path d="m9 6 6 6-6 6"/>',more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',close:'<path d="m6 6 12 12M18 6 6 18"/>',bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>',belloff:'<path d="m3 3 18 18M18 13V8a6 6 0 0 0-9-5M6 8c0 7-3 7-3 9h14m-7 4h4"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/>',copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/>',moon:'<path d="M20 14A9 9 0 0 1 10 4a9 9 0 1 0 10 10Z"/>'};
 const icon=n=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(paths[n]||paths.info)+'</svg>';
@@ -71,13 +71,42 @@ function updateNewsUI(e){
  renderPosts($('#post-query').value);renderList();
  if((near||e?.detail?.scroll)&&!$('#post-query').value)timeline.scrollTop=timeline.scrollHeight;
 }
-function renderList(){const q=$('#chat-search').value.trim().toLowerCase(),visible=!$('.folder.active[data-no-official]')&&!$('.folder[data-action=groups]')?.classList.contains('active')&&(channel.name+' '+channel.description+' '+posts.map(p=>p.title+' '+p.body).join(' ')).toLowerCase().includes(q);const last=posts.at(-1);$('#preview').innerHTML=highlighted(last?(last.title||last.body||'Фото'):channel.description,q);$('#channel-row').hidden=!visible;$('#empty-search').hidden=visible;$('.count').textContent=visible?'1':'0'}
+function renderList(){
+ const q=$('#chat-search').value.trim().toLowerCase().replace(/^@/,'');
+ const folder=$('.folder.active'),groups=folder?.dataset.action==='groups';
+ const news=$('#channel-row'),service=$('#service-row');
+ news.hidden=groups||!!folder?.dataset.noOfficial||!(channel.name+' '+channel.description+' '+posts.map(p=>p.title+' '+p.body).join(' ')).toLowerCase().includes(q);
+ service.hidden=groups||!!folder?.dataset.noService||!('nex служебный канал входы безопасность аккаунта устройства сеансы '+$('#session-preview').textContent.toLowerCase()).includes(q);
+ const last=posts.at(-1);
+ $('#preview').innerHTML=highlighted(last?(last.title||last.body||'Фото'):channel.description,q);
+ const count=Number(!news.hidden)+Number(!service.hidden)+$('#real-chats').childElementCount;
+ $('#empty-search').hidden=!!count||!!$('#people-results').childElementCount;$('.count').textContent=count
+}
 let followChannel=true;
 const channelScroll=$('#timeline');
 channelScroll.addEventListener('scroll',()=>{if(channelScroll.clientHeight)followChannel=channelScroll.scrollHeight-channelScroll.scrollTop-channelScroll.clientHeight<120},{passive:true});
 channelScroll.addEventListener('load',()=>{if(followChannel&&!$('#post-query').value)channelScroll.scrollTop=channelScroll.scrollHeight},true);
-function openChannel(push=true){$('#app').classList.add('in-chat');$('#channel-row').classList.add('selected');followChannel=true;channelScroll.scrollTop=channelScroll.scrollHeight;if(mobile.matches&&push&&history.state?.screen!=='channel')history.pushState({screen:'channel'},'', '#nex');}
-function closeChannel(){if(mobile.matches&&history.state?.screen==='channel'){history.back();return}$('#app').classList.remove('in-chat');$('#channel-row').classList.remove('selected');closeSearch()}
+function openChannel(push=true,service=false){
+ const app=$('#app'),id=service?'#service':'#nex';
+ if(!app.hidden)window.dispatchEvent(new Event('nex:channel-open'));
+ app.classList.toggle('service-mode',service);app.classList.add('in-chat');
+ $('#channel-row').classList.toggle('selected',!service);$('#service-row').classList.toggle('selected',service);
+ if(service)closeSearch();
+ const timeline=service?$('#service-timeline'):channelScroll;followChannel=!service;
+ timeline.scrollTop=timeline.scrollHeight;
+ if(mobile.matches&&push&&location.hash!==id){
+  const method=history.state?.screen==='channel'?'replaceState':'pushState';
+  history[method]({screen:'channel'},'',id)
+ }
+}
+function resetChannels(){
+ const app=$('#app');
+ app.classList.remove('in-chat','service-mode');$('#channel-row').classList.remove('selected');$('#service-row').classList.remove('selected');closeSearch()
+}
+function closeChannel(){
+ if(mobile.matches&&history.state?.screen==='channel'){history.back();return}
+ resetChannels()
+}
 function closeSearch(){$('#post-search').hidden=true;$('#post-query').value='';renderPosts()}
 const panel=$('#settings-panel'),side=$('.sidebar');
 function closeSettings(){
@@ -104,7 +133,7 @@ document.addEventListener('keydown',e=>{
  if(e.key!=='Escape'||!side.classList.contains('preferences')||$('#dialog').open||$('#account-dialog').open)return;
  if(panel.dataset.page==='Настройки')closeSettings();else settings()
 });
-function info(){modal('Информация о канале','<div class="modal-center"><img class="avatar" src="./icons/news.svg?v=140" alt=""><h3>NEX NEWS '+verified+'</h3><p>Официальный канал</p></div><p>'+esc(channel.description)+'</p><button class="setting-row" data-action="mute"><span>'+icon(prefs.muted?'belloff':'bell')+' Уведомления</span><small>'+(prefs.muted?'Выключены':'Включены')+'</small></button><p class="modal-text">Публикации создаются редактором NEX и доступны всем зарегистрированным пользователям.</p>')}
+function info(){modal('Информация о канале','<div class="modal-center"><img class="avatar" src="./icons/news.svg?v=150" alt=""><h3>NEX NEWS '+verified+'</h3><p>Официальный канал</p></div><p>'+esc(channel.description)+'</p><button class="setting-row" data-action="mute"><span>'+icon(prefs.muted?'belloff':'bell')+' Уведомления</span><small>'+(prefs.muted?'Выключены':'Включены')+'</small></button><p class="modal-text">Публикации создаются редактором NEX и доступны всем зарегистрированным пользователям.</p>')}
 const settingsIcons={globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3q8 9 0 18-8-9 0-18"/>',
  profile:'<circle cx="12" cy="8" r="3.2"/><path d="M5 20v-1a7 7 0 0 1 14 0v1"/>',contacts:'<circle cx="9" cy="8" r="3"/><path d="M3 19v-1a6 6 0 0 1 12 0v1m2-13a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 4"/>',device:'<rect x="3" y="4" width="13" height="10" rx="2"/><path d="M7 18h5"/><rect x="16" y="9" width="5" height="12" rx="1"/>',lock:'<rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/>',palette:'<circle cx="12" cy="12" r="9"/><path d="M12 3v18"/><path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor" stroke="none"/>',storage:'<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0"/>',folder:'<path d="M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>'};
 Object.assign(paths,settingsIcons,{
@@ -122,7 +151,7 @@ function settings(){
  const app=$('#app');if($('#account-dialog').open){if($('#account-dialog').dataset.locked==='true')return;$('#account-dialog').close()}
  $('#dialog').dataset.screen='settings';
  const p=app.dataset,valid=/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(p.profileAvatar||'');
- modal('Настройки','<div class="settings-profile"><button data-nex="account" class="settings-person"><span class="settings-avatar" data-profile-color="'+esc(p.profileColor||'violet')+'" '+(/^#[0-9a-f]{6}$/.test(p.profileColor)?'style="--user-color:'+p.profileColor+'"':'')+'>'+(valid?'<img alt="" src="'+esc(p.profileAvatar)+'">':esc((p.profileName||'N').slice(0,1).toUpperCase()))+'</span><span><strong>'+esc(p.profileName||'Мой профиль')+(p.profileOfficial==='true'?badge('Официальный аккаунт NEX'):'')+'</strong><small>'+esc(p.profileId||'')+'</small></span>'+icon('chevron')+'</button><button class="settings-edit" data-nex="edit-profile">Изменить профиль</button></div><div class="settings-group"><h3>Чаты</h3>'+setting('appearance','Темы и фон чата','palette','violet','action',themes.find(t=>t[0]===prefs.theme)?.[1])+setting('notifications','Уведомления и звуки','bell','rose','nex')+setting('saved','Избранное','pin','teal','nex')+setting('folders','Папки с чатами','folder','teal')+setting('flow','Поведение NEX','settings','blue')+'</div><div class="settings-group"><h3>Вход и безопасность</h3>'+setting('security','Пароль, 2FA и восстановление','lock','slate','nex')+setting('devices','Устройства и QR-код','device','amber','nex')+'</div><div class="settings-group"><h3>Приложение</h3>'+setting('language','Язык','globe','blue','action',languages[language()])+setting('storage','Данные и память','storage','green')+setting('info','Официальный канал','info','blue')+setting('logout','Выйти из аккаунта','back','rose','nex')+'</div><div class="legal-links"><button data-legal="offer">Оферта</button><button data-legal="cookies">Cookie и данные сайта</button></div><p class="settings-version">NEX · 0.14.0</p>');
+ modal('Настройки','<div class="settings-profile"><button data-nex="account" class="settings-person"><span class="settings-avatar" data-profile-color="'+esc(p.profileColor||'violet')+'" '+(/^#[0-9a-f]{6}$/.test(p.profileColor)?'style="--user-color:'+p.profileColor+'"':'')+'>'+(valid?'<img alt="" src="'+esc(p.profileAvatar)+'">':esc((p.profileName||'N').slice(0,1).toUpperCase()))+'</span><span><strong>'+esc(p.profileName||'Мой профиль')+(p.profileOfficial==='true'?badge('Официальный аккаунт NEX'):'')+'</strong><small>'+esc(p.profileId||'')+'</small></span>'+icon('chevron')+'</button><button class="settings-edit" data-nex="edit-profile">Изменить профиль</button></div><div class="settings-group"><h3>Чаты</h3>'+setting('appearance','Темы и фон чата','palette','violet','action',themes.find(t=>t[0]===prefs.theme)?.[1])+setting('notifications','Уведомления и звуки','bell','rose','nex')+setting('saved','Избранное','pin','teal','nex')+setting('folders','Папки с чатами','folder','teal')+setting('flow','Поведение NEX','settings','blue')+'</div><div class="settings-group"><h3>Вход и безопасность</h3>'+setting('security','Пароль, 2FA и восстановление','lock','slate','nex')+setting('devices','Устройства и QR-код','device','amber','nex')+'</div><div class="settings-group"><h3>Приложение</h3>'+setting('language','Язык','globe','blue','action',languages[language()])+setting('storage','Данные и память','storage','green')+setting('info','NEX NEWS','info','blue')+setting('logout','Выйти из аккаунта','back','rose','nex')+'</div><div class="legal-links"><button data-legal="offer">Оферта</button><button data-legal="cookies">Cookie и данные сайта</button></div><p class="settings-version">NEX · 0.15.0</p>');
 }
 const wallpapers=[['dots','Точки'],['plain','Чистый'],['grid','Сетка'],['aurora','Северное сияние'],['ocean','Океан'],['sunset','Закат'],['waves','Волны'],['night','Космос']];
 function languagePanel(){
@@ -147,14 +176,30 @@ async function wallpaperPhoto(file){
   localStorage.setItem('nex.wall',c.toDataURL('image/jpeg',.76));prefs.wallpaper='custom';persist();theme();if($('#wall-status'))appearance();
  }catch{if($('#wall-status'))$('#wall-status').textContent='Не удалось сохранить фото. Попробуйте изображение поменьше.'}finally{URL.revokeObjectURL(url)}
 }
-document.addEventListener('click',async e=>{const b=e.target.closest('button[data-action]');if(!b||$('#app').hidden)return;switch(b.dataset.action){case'open':openChannel();break;case'back':closeChannel();break;case'all':case'groups':case'channels':document.querySelectorAll('.folder').forEach(x=>x.classList.toggle('active',x.dataset.action===b.dataset.action));$('#chat-search').value='';$('#chat-search').dispatchEvent(new Event('input'));break;case'chat-home':closeSettings();break;case'settings':settings();break;case'appearance':appearance();break;case'language':languagePanel();break;case'language-choice':chooseLanguage(b.dataset.code);languagePanel();break;case'wall-photo':selectMedia('wallpaper',wallpaperPhoto);break;case'flow':modal('Поведение NEX',extraPanel());break;case'folders':folderSettings();window.dispatchEvent(new Event('nex:folders'));break;case'storage':await storage();break;case'clear-cache':{try{for(const key of await caches.keys())if(key.startsWith('nex-shell-'))await caches.delete(key);$('#cache-status').textContent='Кэш сайта очищен.'}catch{$('#cache-status').textContent='Не удалось очистить кэш.'}break}case'info':info();break;case'close-modal':$('#dialog').close();break;case'theme':prefs.theme=b.dataset.theme;persist();theme();appearance();break;case'accent':prefs.accent=b.dataset.color;persist();theme();appearance();break;case'wallpaper':prefs.wallpaper=b.dataset.value;try{localStorage.removeItem('nex.wall');document.body.style.removeProperty('--my-photo')}catch{}persist();theme();appearance();break;case'mute':prefs.muted=!prefs.muted;persist();muteUI();if($('#dialog').open||b.closest('#settings-panel'))info();else toast(prefs.muted?'Уведомления выключены на устройстве':'Уведомления включены на устройстве');break;case'search-posts':$('#post-search').hidden=false;$('#post-query').focus();break;case'close-search':closeSearch();break;case'copy':{const p=posts.find(x=>x.id===b.dataset.post);if(p)try{await navigator.clipboard.writeText(p.title+'\n\n'+p.body);toast('Публикация скопирована')}catch{toast('Копирование недоступно')}break}}});
+document.addEventListener('click',async e=>{const b=e.target.closest('button[data-action]');if(!b||$('#app').hidden)return;switch(b.dataset.action){case'open':openChannel();break;case'service':openChannel(true,true);break;case'back':closeChannel();break;case'all':case'groups':case'channels':document.querySelectorAll('.folder').forEach(x=>x.classList.toggle('active',x.dataset.action===b.dataset.action));$('#chat-search').value='';$('#chat-search').dispatchEvent(new Event('input'));break;case'chat-home':closeSettings();break;case'settings':settings();break;case'appearance':appearance();break;case'language':languagePanel();break;case'language-choice':chooseLanguage(b.dataset.code);languagePanel();break;case'wall-photo':selectMedia('wallpaper',wallpaperPhoto);break;case'flow':modal('Поведение NEX',extraPanel());break;case'folders':folderSettings();window.dispatchEvent(new Event('nex:folders'));break;case'storage':await storage();break;case'clear-cache':{try{for(const key of await caches.keys())if(key.startsWith('nex-shell-'))await caches.delete(key);$('#cache-status').textContent='Кэш сайта очищен.'}catch{$('#cache-status').textContent='Не удалось очистить кэш.'}break}case'info':info();break;case'close-modal':$('#dialog').close();break;case'theme':prefs.theme=b.dataset.theme;persist();theme();appearance();break;case'accent':prefs.accent=b.dataset.color;persist();theme();appearance();break;case'wallpaper':prefs.wallpaper=b.dataset.value;try{localStorage.removeItem('nex.wall');document.body.style.removeProperty('--my-photo')}catch{}persist();theme();appearance();break;case'mute':prefs.muted=!prefs.muted;persist();muteUI();if($('#dialog').open||b.closest('#settings-panel'))info();else toast(prefs.muted?'Уведомления выключены на устройстве':'Уведомления включены на устройстве');break;case'search-posts':$('#post-search').hidden=false;$('#post-query').focus();break;case'close-search':closeSearch();break;case'copy':{const p=posts.find(x=>x.id===b.dataset.post);if(p)try{await navigator.clipboard.writeText(p.title+'\n\n'+p.body);toast('Публикация скопирована')}catch{toast('Копирование недоступно')}break}}});
 document.addEventListener('input',e=>{if(e.target.id==='custom-accent'){prefs.accent='custom';prefs.customAccent=e.target.value;persist();theme();document.querySelectorAll('.accent-swatch').forEach(el=>{el.classList.remove('active');el.setAttribute('aria-pressed','false')});e.target.parentElement.classList.add('active')}
  if(e.target.id==='font-size'){prefs.font=Number(e.target.value);$('#font-value').textContent=prefs.font+' px';persist();theme()}});
 $('#chat-search').addEventListener('input',renderList);$('#post-query').addEventListener('input',e=>renderPosts(e.target.value));$('#dialog').addEventListener('click',e=>{if(e.target===$('#dialog'))$('#dialog').close()});
-window.addEventListener('popstate',()=>{if($('#app').hidden)return;if(location.hash==='#nex')openChannel(false);else{$('#app').classList.remove('in-chat');$('#channel-row').classList.remove('selected');closeSearch()}});
-media.addEventListener?.('change',theme);mobile.addEventListener?.('change',()=>{if(!mobile.matches)openChannel(false);else if(location.hash!=='#nex'){$('#app').classList.remove('in-chat');$('#channel-row').classList.remove('selected')}});
+function restoreSection(){
+ if($('#app').hidden||$('#app').classList.contains('dm-mode')&&location.hash==='#dm')return;
+ if(['#nex','#service'].includes(location.hash)){
+  const service=location.hash==='#service';
+  if(mobile.matches&&history.state?.screen!=='channel'){
+   history.replaceState(null,'',location.pathname+location.search);openChannel(true,service)
+  }else openChannel(false,service)
+ }else if(!mobile.matches&&!$('#app').classList.contains('dm-mode'))openChannel(false);
+ else resetChannels()
+}
+window.addEventListener('popstate',restoreSection);
+window.addEventListener('nex:restore-section',restoreSection);
+media.addEventListener?.('change',theme);
+mobile.addEventListener?.('change',()=>{
+ if($('#app').classList.contains('dm-mode'))return;
+ if(!mobile.matches&&$('#app').classList.contains('service-mode'))return;
+ restoreSection()
+});
 document.addEventListener('change',e=>{const key=e.target.dataset.folderPref;if(!key)return;prefs.folders=e.target.checked?[...new Set([...prefs.folders,key])]:prefs.folders.filter(v=>v!==key);persist();syncFolders();if($('.folder.active')?.hidden)$('.folder[data-action=all]').click()});
 window.addEventListener('nex:channel-update',updateNewsUI);
-hydrate();theme();syncFolders();muteUI();updateNewsUI({detail:{state:'loading'}});if(!mobile.matches||location.hash==='#nex'){if(mobile.matches&&location.hash==='#nex'&&history.state?.screen!=='channel'){history.replaceState(null,'',location.pathname+location.search);openChannel(true)}else openChannel(false)}
+hydrate();theme();syncFolders();muteUI();updateNewsUI({detail:{state:'loading'}});restoreSection();
 if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').then(r=>r.update()).catch(()=>{});
 

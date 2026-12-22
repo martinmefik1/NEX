@@ -1,4 +1,4 @@
-import {flow} from './flow.js?v=140';
+import {flow} from './flow.js?v=150';
 const defaultPrefs={sound:true,vibrate:true,popups:true,preview:true};
 export function notificationPrefs(){
  try{return {...defaultPrefs,...JSON.parse(localStorage.getItem('nex.notifications.v1')||'{}')}}catch{return {...defaultPrefs}}
@@ -71,7 +71,7 @@ export async function syncPushPrefs(call,prefs){
 }
 export function randomHex(n){return Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>x.toString(16).padStart(2,'0')).join('')}
 export async function qrImage(value){
- const lib=await import('./vendor/qr.js?v=140');
+ const lib=await import('./vendor/qr.js?v=150');
  const q=lib.default||lib;
  return q.toDataURL(value,{width:240,margin:2,errorCorrectionLevel:'M',color:{dark:'#111827',light:'#ffffff'}});
 }

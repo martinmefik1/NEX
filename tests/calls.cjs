@@ -104,11 +104,33 @@ const path=require('path');
  const accept=async p=>{await p.waitForSelector('.answer-call',{timeout:live?42000:14000});await p.click('.answer-call')};
  for(const [video,via] of live?[[true,true]]:process.env.RELAY?[[true,true],[false,true]]:[[true,false],[false,false],[true,true],[false,true]]){
   await Promise.all(Object.values(sessions).map(p=>p.evaluate(force=>window.forced=force,via)));
+  const mockOutput=!live&&video&&via;
+  if(mockOutput)await a.evaluate(()=>{
+   window.noBT=false;
+   Object.defineProperty(navigator.mediaDevices,'enumerateDevices',{configurable:true,value:async()=>[
+    {deviceId:'usb',kind:'audiooutput',label:'USB Headset'},{deviceId:'mic',kind:'audioinput',label:'Bluetooth'},
+    {deviceId:'sp',kind:'audiooutput',label:'Встроенный динамик'},
+    ...window.noBT?[]:[{deviceId:'ear',kind:'audiooutput',label:'AirPods Pro'}]]});
+   Object.defineProperty(HTMLMediaElement.prototype,'setSinkId',{configurable:true,value:async function(id){this.dataset.testSink=id}})
+  });
   await a.evaluate(()=>calls.choose(target));
   if(video&&!via){await a.waitForTimeout(360);await shot('dial',a)}
   await a.click(video?'[data-video]':'[data-audio]');
+  await other.waitForSelector('.answer-call',{timeout:live?42000:14000});
+  const started=Date.now();
   await accept(other);
   await Promise.all([a,other].map(p=>stats(p,1,video,via)));
+  console.log('Both sides playing after answer in ms',Date.now()-started,'video',video,'relay',via);
+  if(mockOutput){
+   await a.waitForSelector('.far[data-test-sink=sp]',{state:'attached'});
+   await a.click('.output-call');
+   await a.waitForSelector('.routes button');
+   assert.deepEqual(await a.locator('.routes button span').allInnerTexts(),['Громкая связь','Bluetooth']);
+   await a.waitForTimeout(300);await shot('audioRoute',a);
+   await a.locator('.routes button').last().click();
+   await a.waitForSelector('.far[data-test-sink=ear]',{state:'attached'});
+   console.log('Automatic video speaker, output filtering and Bluetooth switch passed (simulated sinks)')
+  }
   {
    for(const p of [a,other]){
     console.log("checking",p===a,await p.locator(".far").count());
@@ -132,6 +154,12 @@ const path=require('path');
    await a.click('.call-sheet .routes button');await accept(d);
    await Promise.all([a,other,c,d].map(p=>stats(p,3,video,via)));
    assert(await a.locator('.add-call').isDisabled());
+   if(mockOutput){
+    assert.equal(await a.locator('.far[data-test-sink=ear]').count(),3);
+    await a.evaluate(()=>{window.noBT=true;navigator.mediaDevices.dispatchEvent(new Event('devicechange'))});
+    await a.waitForFunction(()=>document.querySelectorAll('.far[data-test-sink=sp]').length===3);
+    console.log('New peers follow audio route, unplug returns to speaker passed')
+   }
    await d.click('.end-call');await Promise.all([a,other,c].map(p=>stats(p,2,video,via)));
    console.log('Four participants and three incoming streams per person passed',via);
    await c.click('.end-call');await Promise.all([a,other].map(p=>stats(p,1,video,via)));console.log('Third participant joins, plays and leaves, call remains live',via)

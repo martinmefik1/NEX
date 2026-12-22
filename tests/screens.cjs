@@ -30,6 +30,12 @@ sb.storage={from:()=>({upload:async(path,blob)=>{window.lastUpload=blob;window.u
 window.sent=[];
 sb.auth={mfa:{listFactors:async()=>({data:{totp:[]}})}};
 const savedQA=[];
+window.seenQA=[];
+window.anotherStory=async()=>{
+ postsQA.unshift({...postsQA[0],id:'s4',body:'Новая история'});
+ await loadStories()
+};
+window.reloadStories=async()=>{resetStories();await loadStories()};
 window.showRelease=showRelease;
 window.reviewQA=()=>{sessions=[{sid:'qa-session',confirmed:false,here:true,started:postTime}];drawLogins()};
 window.checkVisitQA=minutes=>{visit={visited:new Date(Date.now()-minutes*60000).toISOString()};statusLine();return $('#peer-username').textContent};
@@ -37,6 +43,10 @@ const folderQA=[];
 const origFrom=sb.from;
 sb.from=name=>{
  const q=origFrom(name);
+ if(name==='nex_story_reads'){
+  q.insert=async row=>{window.seenQA.push(row.story_id);return {}};
+  q.then=resolve=>resolve({data:window.seenQA.map(story_id=>({story_id}))});return q
+ }
  if(name==='nex_saved'){
   q.insert=async row=>{savedQA.unshift({id:'s'+savedQA.length,created_at:postTime,...row,direct:threadData.find(m=>m.id===row.dm)});return {}};
   q.then=resolve=>resolve({data:[...savedQA]});return q
@@ -152,8 +162,26 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
   await page.waitForSelector('#float-hint');
   await page.locator('#float-hint').waitFor({state:'detached'});
   await page.locator('[data-nex=back]').tap();
+  await page.evaluate(()=>window.stories());
+  await page.locator('[data-author=p1]').tap();
+  await page.waitForSelector('.story-view');
+  assert.equal(await page.locator('#stories-bar [data-author=p1]').getAttribute('data-seen'),'1');
+  await page.locator('#account-dialog [aria-label="Закрыть"]').tap();
+  await page.evaluate(()=>window.reviewQA());
+  for(const width of [320,390,430]){
+   await page.setViewportSize({width,height:810});
+   await page.locator('#service-row').tap();
+   await page.waitForSelector('.service-channel [data-review=confirm]');
+   await fit();assert(await page.locator('.news-channel').isHidden());
+   await page.locator('.service-channel [data-action=back]').tap();
+   await page.waitForSelector('#service-row');
+   await page.locator('#channel-row').tap();
+   assert(await page.locator('#login-checks').isHidden());
+   await page.locator('.news-channel [data-action=back]').tap();
+  }
+  console.log('WebKit private channel isolation, back and story mark passed');
   await page.locator('.mobile-nav [data-action=settings]').tap();
-  await page.locator('[data-nex=devices]').tap();
+  await page.locator('#settings-panel [data-nex=devices]').tap();
   assert.equal(await page.locator('.device-card strong').innerText(),'iPhone · Safari');
   await page.locator('#account-dialog [data-action=settings]').tap();
   await page.locator('[data-nex=edit-profile]').tap();
@@ -386,27 +414,64 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  await shot('stories');
  await page.locator('[data-author=p1]').click();
  await page.waitForSelector('.story-view .story-bed img');
+ const rings=page.locator('#stories-bar [data-author=p1]');
+ assert.equal(await rings.getAttribute('data-seen'),'1');
  await page.waitForTimeout(360);await shot('reader');
  assert(await page.locator('.story-view').evaluate(el=>el.clientHeight>innerHeight*.95));
  await page.locator('.story-pause').click();assert.equal(await page.locator('.story-pause').getAttribute('aria-label'),'Воспроизвести');
  await page.locator('.story-tap.next').click();await page.waitForSelector('.story-view .story-bed img');
  await page.locator('#account-dialog [aria-label="Закрыть"]').click();
+ assert.equal(await rings.getAttribute('data-seen'),'2');
+ await rings.click();await page.waitForSelector('.story-view .story-bed img');
+ assert.equal(await rings.getAttribute('data-seen'),'3');
+ assert.equal(await page.locator('.story-description p').textContent(),'Вечерняя прогулка ✨');
+ await page.locator('#account-dialog [aria-label="Закрыть"]').click();
+ await page.evaluate(()=>window.reloadStories());
+ assert(await rings.evaluate(b=>b.classList.contains('viewed')));
+ await page.evaluate(()=>window.reviewQA());
+ await shot('viewed');
+ await page.evaluate(()=>window.anotherStory());
+ assert(!await rings.evaluate(b=>b.classList.contains('viewed')));
+ await rings.click();await page.waitForSelector('.story-view .story-bed img');
+ assert.equal(await page.locator('.story-description p').textContent(),'Новая история');
+ await page.locator('#account-dialog [aria-label="Закрыть"]').click();
+ assert.deepEqual(await page.evaluate(()=>window.seenQA),['s3','s2','s','s4']);
+ console.log('Story marks, resume, sync and new-frame reset passed');
  await page.evaluate(()=>window.showRelease());
  await page.waitForSelector('dialog.release-news');
  await page.locator('dialog.release-news .form-primary').click();
  await page.evaluate(()=>window.showRelease());
  await page.waitForSelector('dialog.release-news',{state:'detached'});
  assert.equal(await page.evaluate(()=>localStorage.getItem('nex.seen.update')),await page.locator('.sidebar-footer .version').innerText());
+ await page.locator('#nex-notice .notice-main').click();
+ await page.waitForSelector('.service-channel #login-checks button[data-review=confirm]');
+ await page.locator('.service-channel [data-action=back]').click();
+ await page.waitForSelector('#channel-row');
  await page.evaluate(()=>window.albumsQA());
  await page.locator('#channel-row').click();
  await page.locator('[data-album]').click();
  await page.locator('.enlarged button').last().click();
  assert.equal(await page.locator('.enlarged span').innerText(),'2 / 2');
  await page.locator('.pulse-dialog .dismiss').click();
- await page.locator('.workspace [data-action=back]').click();
+ assert(await page.locator('#login-checks').isHidden());
+ await page.locator('.news-channel [data-action=back]').click();
  console.log('Official album pagination passed');
  await page.evaluate(()=>window.reviewQA());
  assert.equal(await page.locator('#login-checks button').count(),2);
+ await page.locator('#service-row').click();
+ await page.waitForSelector('#login-checks button[data-review=confirm]');
+ assert(await page.locator('.news-channel').isHidden());
+ assert.equal(await page.evaluate(()=>location.hash),'#service');
+ await page.waitForTimeout(275);await shot('service');
+ await page.locator('.service-channel [data-action=back]').click();
+ await page.waitForSelector('#service-row');
+ await page.fill('#chat-search','безопасность аккаунта');
+ assert(await page.locator('#service-row').isVisible());
+ await page.fill('#chat-search','NEX NEWS');
+ assert(await page.locator('#service-row').isHidden());
+ assert(await page.locator('#channel-row').isVisible());
+ await page.fill('#chat-search','');
+ console.log('NEX security channel, account badge, NEX NEWS, back and search passed');
  await page.locator('.real-chat').click({button:'right'});
  await page.waitForSelector('#msg-menu [data-cmd=pin]');
  await page.keyboard.press('Escape');
@@ -506,7 +571,7 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  if(await page.locator('[data-nex=back]').isVisible())await page.locator('[data-nex=back]').click();
  await page.locator('.mobile-nav [data-action=settings]').click();
  await page.evaluate(()=>Object.defineProperty(navigator,'userAgent',{configurable:true,value:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1'}));
- await page.locator('[data-nex=devices]').click();
+ await page.locator('#settings-panel [data-nex=devices]').click();
  const info=await page.locator('.device-card strong').innerText();
  assert.equal(info,'iPhone · Safari');
  await page.locator('#account-dialog [data-action=settings]').click();
@@ -528,7 +593,7 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  await page.locator('.folder-edit [type=submit]').click();
  await page.waitForSelector('.my-folders button.setting-row');
  await page.locator('#settings-panel [data-action=settings]').click();
- await page.locator('[data-nex=devices]').click();
+ await page.locator('#settings-panel [data-nex=devices]').click();
  await page.locator('#account-dialog [data-nex=security]').click();
  await page.locator('#account-dialog [data-nex=change-password]').click();
  assert(await page.locator('#nex-new-password [name=code]').isVisible());

@@ -197,9 +197,7 @@ dialog.pulse-dialog.dial-card{border:1px solid var(--line);border-radius:34px;ba
 .call-sheet p{font-size:13px;color:#c5ccdf;line-height:1.55;margin:10px 0 0}
 @media(max-height:500px){.in-call.conference .participants{inset:58px 8px 76px;grid-template-columns:1fr 1fr}.in-call .near{top:auto;bottom:90px}.in-call .call-controls i{width:37px}.in-call.conference .call-line{top:6px}}
 /* Personal notes, login verification and release notice */
-#channel-row[data-logins] .pin{display:none}
 
-#channel-row[data-logins]:after{content:attr(data-logins);background:var(--accent);color:var(--panel);border-radius:1rem;font-size:12px;padding:4px 8px;align-self:center}
 #login-checks:empty,#other-devices:empty{display:none}
 #login-checks{display:grid;gap:12px;padding-bottom:8px}
 .login-review{background:var(--panel);border:1px solid var(--line);border-radius:23px;margin:6px auto 0;padding:17px;width:100%;max-width:540px;box-shadow:var(--shadow);text-align:left}
@@ -317,3 +315,24 @@ dialog.pulse-dialog.dial-card{border:1px solid var(--line);border-radius:34px;ba
 #account-dialog[data-page="Избранное"] .bookmarks .saved-list{min-height:110px}
 .dialog-release .dismiss[hidden],.release-news .dismiss[hidden]{display:none}
 #account-dialog [data-nex=push-on][hidden],#account-dialog [data-nex=push-off][hidden]{display:none!important}
+
+/* Separate public news and private account activity */
+#app:not(.service-mode) .service-channel,#app.service-mode .news-channel,#service-unread[hidden]{display:none!important}
+.service-channel .service-intro p{line-height:1.45;max-width:330px}
+.service-channel .timeline-inner{max-width:580px}
+.service-channel .approved strong{display:flex;align-items:center;gap:8px;font-size:16px}
+.service-channel .approved strong svg{width:21px;height:21px}
+.service-channel .login-review:not(.approved){border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.service-channel .login-review button[data-review=confirm]{background:var(--accent-solid);color:white}
+.service-channel .login-review [data-review=end]{color:var(--danger,#d94758)}
+.service-channel .login-review footer{gap:9px}
+#service-row:not(:has(.unread:not([hidden]))) time,#service-row:has(.unread[hidden]) .chat-bottom{color:var(--muted)}
+.story-person .ring{--story-read:color-mix(in srgb,var(--muted) 55%,var(--panel))}
+.story-person .ring:before{background:var(--story-arcs);transition:opacity .2s}
+.story-person .viewed:before{opacity:.68}
+.story-person .viewed>span:last-child{color:var(--muted)}
+.story-tile.viewed{position:relative}
+.story-tile.viewed:after{content:"✓";position:absolute;inset:5px 5px auto auto;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#151823b3;color:#fff;font-weight:700}
+
+.call-sheet .routes button[aria-pressed=true]{background:#7975ee66;border:1px solid #bbbdff66}
+.in-call .call-controls .output-call[aria-label$="Bluetooth"] i{color:#fff;background:#3d6eeb}

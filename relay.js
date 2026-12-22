@@ -74,12 +74,12 @@ export async function makeSource(stream,ctx){
   }
  }
 }
-export async function streamRelay({client,edge,local,ctx,screen,player,notify,fail,interval,own}){
+export async function streamRelay({client,edge,local,ctx,screen,mix,notify,fail,interval,own}){
  const key=await crypto.subtle.importKey('raw',from64(edge.key),'AES-GCM',false,['encrypt','decrypt']);
  const channel=client.channel('nex-call-'+edge.id,{config:{private:true,broadcast:{self:false,ack:false}}});
- const output=ctx.createMediaStreamDestination(),voices=new Set();
+ const output=ctx.createGain(),voices=new Set();
  let next=0,stopped=false,seq=0,prev=-1,last=0,pos,timer,ready=false,sending=false,painting=false;
- player.srcObject=output.stream;
+ output.connect(mix);
  const draw=async bytes=>{
   if(!bytes.length){screen.hidden=true;return}
   if(painting)return;
@@ -141,6 +141,6 @@ export async function streamRelay({client,edge,local,ctx,screen,player,notify,fa
  return ()=>{
   stopped=true;clearTimeout(timer);client.removeChannel(channel).catch(()=>{});
   for(const s of voices){s.stop();s.disconnect()}
-  output.stream.getTracks().forEach(t=>t.stop());output.disconnect()
+  output.disconnect()
  }
 }

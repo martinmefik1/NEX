@@ -55,9 +55,30 @@ function ring(s,inbound){
  };
  play();s.bell=setInterval(play,inbound?3380:3680)
 }
+// One output for relay audio avoids exhausting playback slots in group calls.
+// Each peer retains an independent input and a separate video surface.
+function relayOutput(s,e){
+ e.player.pause();e.player.srcObject=null;e.player.remove();
+ if(!s.mix){
+  const bus=s.ctx.createMediaStreamDestination(),input=s.ctx.createDynamicsCompressor();
+  input.threshold.value=-10;input.knee.value=8;input.ratio.value=5;input.connect(bus);
+  const player=document.createElement('audio');
+  player.className='far relay-mix';player.autoplay=true;
+  s.$('.call-area').append(player);
+  routeNewPlayer(s,player);player.srcObject=bus.stream;
+  s.mix={player,input,users:0,close(){
+   player.pause();player.srcObject=null;player.remove();
+   stop(bus.stream);input.disconnect();bus.disconnect();s.mix=null
+  }}
+ }
+ e.mix=s.mix;e.mix.users++;e.player=e.mix.player;
+ return e.mix.input
+}
 function free(edge){
  edge.dead=true;edge.pc?.close();edge.relay?.();clearTimeout(edge.batching);
- edge.player.pause();edge.player.srcObject=null;edge.tile.remove()
+ if(edge.mix){if(--edge.mix.users===0)edge.mix.close()}
+ else{edge.player.pause();edge.player.srcObject=null}
+ edge.tile.remove()
 }
 function leave(s,message,report=true){
  if(!s||s!==active)return;
@@ -116,18 +137,28 @@ function outputLabel(s){
  b.querySelector('span').textContent=s.route==='bt'?'Bluetooth':s.route==='speaker'?'Динамик':'Звук';
  b.ariaLabel='Вывод звука · '+(s.route==='bt'?'Bluetooth':s.route==='speaker'?'Громкая связь':'Выбирает система')
 }
+const outputs=s=>[...new Set([...s.edges.values()].map(e=>e.player))];
+function routeNewPlayer(s,player){
+ if(!s.sink||!canRoute())return;
+ const seq=s.routeSeq;
+ player.setSinkId(s.sink).catch(()=>{
+  if(player.isConnected&&s===active&&seq===s.routeSeq){
+   setRoute(s,'','');s.message('Выход недоступен. Выберите устройство в системе.')
+  }
+ })
+}
 async function setRoute(s,id,route){
  if(active!==s||!canRoute())return false;
  const seq=++s.routeSeq,prev=s.sink;
  s.sink=id;
  try{
-  await Promise.all([...s.edges.values()].map(e=>e.player.setSinkId(id)));
+  await Promise.all(outputs(s).map(player=>player.setSinkId(id)));
   if(active!==s||seq!==s.routeSeq)return false;
   s.route=route;outputLabel(s);return true
  }catch{
   if(active===s&&seq===s.routeSeq){
    s.sink=prev;
-   for(const e of s.edges.values())e.player.setSinkId(prev).catch(()=>{})
+   for(const player of outputs(s))player.setSinkId(prev).catch(()=>{})
   }
   return false
  }
@@ -325,7 +356,7 @@ async function relay(s,e,l){
   s.source??=makeSource(s.stream,s.ctx);
   const local=await s.source;
   if(e.dead||s!==active)return;
-  const close=await streamRelay({client:db,edge:l,own:uid===l.a,ctx:s.ctx,local,screen:e.canvas,player:e.player,
+  const close=await streamRelay({client:db,edge:l,own:uid===l.a,ctx:s.ctx,local,screen:e.canvas,mix:relayOutput(s,e),
    interval:()=>[100,100,190,290][s.edges.size]||290,
    notify:()=>{e.lastPacket=Date.now();connected(s,e)},fail:()=>{if(e.dead||active!==s)return;e.live=false;delete e.tile.dataset.live;if(!e.failure||Date.now()-e.failure>3500){e.failure=Date.now();wake()}}});
   if(e.dead||s!==active){close();return}
@@ -339,14 +370,7 @@ function attach(s,l){
  tile.innerHTML='<i>'+avatar({name})+'</i>'+(s.video?'<video playsinline autoplay class="far"></video>':'<audio autoplay class="far"></audio>')+'<canvas hidden></canvas><span>'+esc(name)+'</span>';
  s.$('.participants').append(tile);
  const e={id:l.id,peer,tile,player:tile.querySelector('.far'),canvas:tile.querySelector('canvas'),chain:Promise.resolve(),ice:0,queue:[],fallbackAt:Date.now()+3500};
- if(s.sink){
-  const route=s.routeSeq;
-  e.player.setSinkId(s.sink).catch(()=>{
-   if(!e.dead&&s===active&&route===s.routeSeq){
-    setRoute(s,'','');s.message('Выход недоступен. Звук переключён на системный.')
-   }
-  })
- }
+ if(!l.via)routeNewPlayer(s,e.player);
  s.edges.set(l.id,e);return e
 }
 async function negotiate(s,e,l){

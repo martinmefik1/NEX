@@ -38,6 +38,8 @@ window.anotherStory=async()=>{
 window.reloadStories=async()=>{resetStories();await loadStories()};
 window.showRelease=showRelease;
 window.reviewQA=()=>{sessions=[{sid:'qa-session',confirmed:false,here:true,started:postTime}];drawLogins()};
+const otherRPC=sb.rpc;
+sb.rpc=(name,args)=>name==='nex_devices'?Promise.resolve({data:{sessions:sessions.map(d=>({...d,confirmed:d.confirmed||args.decision==='confirm'&&args.sid===d.sid}))}}):otherRPC(name,args);
 window.checkVisitQA=minutes=>{visit={visited:new Date(Date.now()-minutes*60000).toISOString()};statusLine();return $('#peer-username').textContent};
 const folderQA=[];
 const origFrom=sb.from;
@@ -463,6 +465,15 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  assert(await page.locator('.news-channel').isHidden());
  assert.equal(await page.evaluate(()=>location.hash),'#service');
  await page.waitForTimeout(275);await shot('service');
+ await page.locator('#login-checks [data-review=confirm]').click();
+ await page.waitForSelector('#login-checks .approved');
+ assert(await page.locator('#service-unread').isHidden());
+ assert.equal(await page.locator('#login-checks [data-review=confirm]').count(),0);
+ await page.locator('#login-checks [data-review=end]').click();
+ await page.waitForSelector('.pulse-dialog .form-primary');
+ await page.locator('.pulse-dialog .dismiss').click();
+ assert(await page.locator('#login-checks .approved').isVisible());
+ console.log('Login approval clears pending count, sign-out confirmation can be cancelled');
  await page.locator('.service-channel [data-action=back]').click();
  await page.waitForSelector('#service-row');
  await page.fill('#chat-search','безопасность аккаунта');
@@ -630,6 +641,7 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  await page.locator('.custom-folder').click();
  assert.equal(await page.locator('.real-chat').count(),1);
  assert(await page.locator('#channel-row').isHidden());
+ assert(await page.locator('#service-row').isHidden());
  console.log('Custom folder filtering passed');
  guest=true;
  await page.goto('https://nex.invalid/?guest=1',{waitUntil:'domcontentloaded'});

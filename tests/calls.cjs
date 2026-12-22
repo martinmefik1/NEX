@@ -36,7 +36,7 @@ const path=require('path');
    else if(op==='relay')l.via=true;else l[op]=packet.sdp
   }
   room.rev++;
-  setTimeout(()=>Object.values(sessions).forEach(p=>p.evaluate(()=>window.calls?.receive()).catch(()=>{})),55);return snapshot(id)
+  if(!room.dropEvents)setTimeout(()=>Object.values(sessions).forEach(p=>p.evaluate(()=>window.calls?.receive()).catch(()=>{})),55);return snapshot(id)
  }
  function shot(key,page){return page.screenshot({path:'screenshots/'+key+'.jpg',type:'jpeg',quality:81}).then(img=>{
   for(let i=0;i<img.length;i+=2400)console.log('NEXSHOT-'+key+' '+img.subarray(i,i+2400).toString('base64'))
@@ -56,6 +56,14 @@ const path=require('path');
   });
   await p.goto('http://127.0.0.1:'+srv.address().port+'/');
   await p.evaluate(async ({id,people,fixture,force})=>{
+   // Measure decoded speech separately at each active relay input, before mixing.
+   const connect=AudioNode.prototype.connect;
+   window.inboundSamples=new Map();
+   AudioNode.prototype.connect=function(destination,...args){
+    if(this instanceof AudioBufferSourceNode&&this.buffer?.sampleRate===16000&&destination instanceof GainNode&&
+       this.buffer.getChannelData(0).some(sample=>Math.abs(sample)>.0001))inboundSamples.set(destination,performance.now());
+    return connect.call(this,destination,...args)
+   };
    const Native=window.RTCPeerConnection;window.connections=[];
    window.RTCPeerConnection=class extends Native{
     constructor(opts){if(window.forced)throw Error('UDP unavailable');super(opts);connections.push(this)}
@@ -84,7 +92,7 @@ const path=require('path');
    const ok=await p.evaluate(async ({count,video,via})=>{
     if(!document.querySelector('.in-call')||document.querySelectorAll('.call-tile[data-live="true"]').length!==count)return false;
     const elements=Array.from(document.querySelectorAll('.far'));
-    if(!elements.every(el=>!el.paused&&(el.currentTime>.28||(!video&&el.readyState>=2))&&el.srcObject?.getAudioTracks()[0]?.readyState==='live'))return false;
+    if(elements.length!==(via?1:count)||!elements.every(el=>!el.paused&&(el.currentTime>.28||(!video&&el.readyState>=2))&&el.srcObject?.getAudioTracks()[0]?.readyState==='live'))return false;
     if(via)return !video||document.querySelectorAll('.call-tile canvas:not([hidden])').length===count;
     let ok=0;
     for(const conn of connections){
@@ -154,10 +162,17 @@ const path=require('path');
    await a.click('.call-sheet .routes button');await accept(d);
    await Promise.all([a,other,c,d].map(p=>stats(p,3,video,via)));
    assert(await a.locator('.add-call').isDisabled());
+   if(via){
+    await Promise.all([a,other,c,d].map(async p=>{
+     await p.evaluate(()=>inboundSamples.clear());
+     await p.waitForFunction(()=>inboundSamples.size===3,null,{timeout:8500});
+    }));
+    console.log('All 12 inbound relay audio paths have non-silent samples, one output per listener passed')
+   }
    if(mockOutput){
-    assert.equal(await a.locator('.far[data-test-sink=ear]').count(),3);
+    assert.equal(await a.locator('.relay-mix[data-test-sink=ear]').count(),1);
     await a.evaluate(()=>{window.noBT=true;navigator.mediaDevices.dispatchEvent(new Event('devicechange'))});
-    await a.waitForFunction(()=>document.querySelectorAll('.far[data-test-sink=sp]').length===3);
+    await a.waitForFunction(()=>document.querySelectorAll('.relay-mix[data-test-sink=sp]').length===1);
     console.log('New peers follow audio route, unplug returns to speaker passed')
    }
    await d.click('.end-call');await Promise.all([a,other,c].map(p=>stats(p,2,video,via)));
@@ -165,6 +180,25 @@ const path=require('path');
    await c.click('.end-call');await Promise.all([a,other].map(p=>stats(p,1,video,via)));console.log('Third participant joins, plays and leaves, call remains live',via)
   }
   await a.click('.end-call');await other.waitForSelector('.in-call',{state:'detached',timeout:live?24500:6500});console.log('Two-way media passed, video',video,'via relay',via)
+ }
+ if(!live){
+  // The browser offers WebRTC, but the network silently drops the connection.
+  for(const p of [a,other])await p.evaluate(()=>{
+   window.RTCPeerConnection=class{
+    close(){}
+    addTrack(){}
+    createOffer(){return new Promise(()=>{})}
+   }
+  });
+  await a.evaluate(()=>calls.dial(target,false));
+  await other.waitForSelector('.answer-call');room.dropEvents=true;
+  const t=Date.now();await accept(other);
+  await Promise.all([a,other].map(p=>stats(p,1,false,true)));
+  const elapsed=Date.now()-t;
+  console.log('Silent direct connection and missed signaling events recovered over relay in ms',elapsed);
+  assert(elapsed<9000);
+  room.dropEvents=false;await other.click('.end-call');
+  await a.waitForSelector('.in-call',{state:'detached',timeout:6500})
  }
  assert.deepEqual(errors,[]);await b.close();srv.close();
 })().catch(err=>{console.error(err.message?.slice(0,190),err.stack?.split('\n').slice(-2));process.exit(1)});

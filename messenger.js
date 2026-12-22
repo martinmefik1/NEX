@@ -1323,8 +1323,9 @@ function showRelease(){
  }
 }
 function announceLogin(){
- const d=sessions.find(x=>!x.confirmed);if(!d||document.hidden||root.classList.contains('service-mode')||$('.release-news[open]'))return;
+ const d=sessions.find(x=>!x.confirmed);if(!d||document.hidden||$('.release-news[open]'))return;
  try{if(localStorage.getItem('nex.login.seen')===d.sid)return;localStorage.setItem('nex.login.seen',d.sid)}catch{}
+ if(root.classList.contains('service-mode'))return;
  notice('NEX','Вход выполнен с известного вам устройства?',()=>{window.dispatchEvent(new Event('nex:close-settings'));$('#service-row').click()},{quiet:true})
 }
 function drawLogins(){
@@ -1342,13 +1343,13 @@ function drawLogins(){
  const content=[...sessions.filter(d=>d.confirmed).reverse(),...unverified.slice().reverse()].map(d=>card(d,true)).join('');
  if(box.dataset.snapshot!==content){
   box.dataset.snapshot=content;box.innerHTML=content;
-  if(wasBottom)timeline.scrollTop=timeline.scrollHeight
+  if(wasBottom||unverified.length)timeline.scrollTop=timeline.scrollHeight
  }
  const devices=$('#other-devices');
  if(devices)devices.innerHTML=sessions.filter(d=>!d.here).map(d=>card(d,false)).join('')
 }
 async function reviewLogins(decision='list',sid=null){
- if(!unlocked||!user||document.hidden&&decision==='list'||reviewWriting)return;
+ if(!unlocked||!user||(document.hidden&&decision==='list')||reviewWriting)return;
  const seq=++reviewSeq,g=generation;reviewWriting=decision!=='list';
  try{
   const {data,error}=await sb.rpc('nex_devices',{decision,sid});
@@ -2522,6 +2523,8 @@ async function loadStories(){
  if(g!==generation||seq!==storySeq||!unlocked)return;
  if(authors.error)return;
  barStories=live;
+ const currentIds=new Set(live.map(x=>x.id));
+ for(const id of storySeen)if(!currentIds.has(id)&&!pendingReads.has(id)&&!feedRows.some(x=>x.id===id))storySeen.delete(id);
  for(const id of pendingReads){if(live.some(x=>x.id===id))saveStoryRead(id);else pendingReads.delete(id)}
  const people=new Map((authors.data||[]).map(p=>[p.id,p]));
  const html=[profile,...ids.map(id=>people.get(id)).filter(Boolean)].map(p=>{

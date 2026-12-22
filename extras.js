@@ -38,8 +38,8 @@ export async function playTone(inside=false){
  }catch{return false}
 }
 let noticeTimer;
-export function notice(title,body,action=null,{quiet=false}={}){
- const el=document.querySelector('#nex-notice');if(!el)return;
+export function notice(title,body,action=null,{quiet=false,kind='message'}={}){
+ const el=document.querySelector('#nex-notice');if(!el)return;el.dataset.kind=kind;
  const name=el.querySelector('.notice-name'),text=el.querySelector('.notice-text'),avatar=el.querySelector('.notice-avatar'),main=el.querySelector('.notice-main');
  name.textContent=title;text.textContent=body;avatar.textContent=String(title||'N').trim().slice(0,1).toUpperCase();
  main.onclick=()=>{el.hidden=true;action?.()};el.querySelector('.notice-close').onclick=()=>{el.hidden=true};

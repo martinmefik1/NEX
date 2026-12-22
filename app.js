@@ -88,7 +88,7 @@ channelScroll.addEventListener('scroll',()=>{if(channelScroll.clientHeight)follo
 channelScroll.addEventListener('load',()=>{if(followChannel&&!$('#post-query').value)channelScroll.scrollTop=channelScroll.scrollHeight},true);
 function openChannel(push=true,service=false){
  const app=$('#app'),id=service?'#service':'#nex';
- if(!app.hidden)window.dispatchEvent(new Event('nex:channel-open'));
+ if(!app.hidden)window.dispatchEvent(new CustomEvent('nex:channel-open',{detail:{service}}));
  app.classList.toggle('service-mode',service);app.classList.add('in-chat');
  $('#channel-row').classList.toggle('selected',!service);$('#service-row').classList.toggle('selected',service);
  if(service)closeSearch();

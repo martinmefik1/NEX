@@ -1326,7 +1326,7 @@ function announceLogin(){
  const d=sessions.find(x=>!x.confirmed);if(!d||document.hidden||$('.release-news[open]'))return;
  try{if(localStorage.getItem('nex.login.seen')===d.sid)return;localStorage.setItem('nex.login.seen',d.sid)}catch{}
  if(root.classList.contains('service-mode'))return;
- notice('NEX','Вход выполнен с известного вам устройства?',()=>{window.dispatchEvent(new Event('nex:close-settings'));$('#service-row').click()},{quiet:true})
+ notice('NEX','Вход выполнен с известного вам устройства?',()=>{window.dispatchEvent(new Event('nex:close-settings'));$('#service-row').click()},{quiet:true,kind:'security'})
 }
 function drawLogins(){
  const unverified=sessions.filter(d=>!d.confirmed);
@@ -1915,8 +1915,13 @@ async function onIncoming(m,kind){
  else incoming(name,preview(m),()=>{if(p.data)openPeer(p.data)});
 }
 
-window.addEventListener('nex:channel-open',()=>{
+window.addEventListener('nex:channel-open',event=>{
  if(!unlocked)return;
+ if(event.detail?.service){
+  const alert=$('#nex-notice'),pending=sessions.find(x=>!x.confirmed);
+  if(alert.dataset.kind==='security')alert.hidden=true;
+  if(pending)try{localStorage.setItem('nex.login.seen',pending.sid)}catch{}
+ }
  if(peer||activeRoom){
   leaveThread();closeStickers();peer=null;activeRoom=null;lastRender='';root.classList.remove('dm-mode');
   $('#private-messages').replaceChildren();$('#message-body').value='';

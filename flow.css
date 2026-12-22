@@ -336,3 +336,9 @@ dialog.pulse-dialog.dial-card{border:1px solid var(--line);border-radius:34px;ba
 
 .call-sheet .routes button[aria-pressed=true]{background:#7975ee66;border:1px solid #bbbdff66}
 .in-call .call-controls .output-call[aria-label$="Bluetooth"] i{color:#fff;background:#3d6eeb}
+
+/* Keep the mobile header and back controls available during notices. */
+@media (max-width:700px){
+ #nex-notice{top:calc(64px + env(safe-area-inset-top))}
+ body:has(.sidebar.preferences) #nex-notice{top:auto;bottom:calc(16px + env(safe-area-inset-bottom))}
+}

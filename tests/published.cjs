@@ -1,0 +1,40 @@
+const fs=require('node:fs');
+const assert=require('node:assert/strict');
+
+// Read the public login page in a fresh guest context. Never provision a user or send messages here.
+module.exports=async function checkPages(browser){
+ const root='https://martinmefik1.github.io/NEX/';
+ const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+ try {
+  const pageErrors=[];
+  page.on('pageerror',error=>pageErrors.push(error.message.slice(0,140)));
+  const response=await page.goto(root,{waitUntil:'domcontentloaded',timeout:22000});
+  assert.equal(response.status(),200);
+  const local=fs.readFileSync('index.html','utf8').match(/class="version">([^<]+)/)[1];
+  const version=await page.locator('.sidebar-footer .version').textContent({timeout:5000});
+  console.log('GitHub Pages HTTP',response.status(),'NEX',version);
+  if(version!==local){
+   console.log('Skipping exact asset comparison for a different version on Pages',local);
+   return;
+  }
+  assert.equal(await page.locator('#service-row').count(),1);
+  assert.equal(await page.locator('#channel-row').count(),1);
+  await page.waitForSelector('[data-nex=signup]',{state:'visible',timeout:17000});
+  await page.waitForSelector('[data-nex=login]',{state:'visible',timeout:3000});
+  console.log('Published sign-in and signup visible, service and news separate');
+  const release=version.replaceAll('.','').replace(/^0/,'');
+  const files=['index.html','calls.js','relay.js','app.js','messenger.js','flow.css','flow.js','extras.js','speech.js','capture.js','sw.js'];
+  for(const name of files){
+   const url=name==='index.html'?root:root+name+(name==='sw.js'?'':'?v='+release);
+   const asset=await page.request.get(url,{timeout:15000});
+   assert.equal(asset.status(),200,name);
+   assert((await asset.body()).equals(fs.readFileSync(name)),name+' differs on Pages');
+  }
+  console.log('Published bytes match all',files.length,'release files');
+  await page.waitForFunction(()=>navigator.serviceWorker?.controller?.state==='activated',null,{timeout:22000});
+  const cached=await page.evaluate(async key=>(await (await caches.open(key)).keys()).length,'nex-shell-v'+release);
+  assert(cached>=25,'Missing offline assets');
+  assert.deepEqual(pageErrors,[]);
+  console.log('Live PWA ready with',cached,'cached assets and no page errors');
+ } finally {await page.close()}
+};

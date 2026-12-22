@@ -1,4 +1,4 @@
-import {flow} from './flow.js?v=140';
+import {flow} from './flow.js?v=150';
 const defaultPrefs={sound:true,vibrate:true,popups:true,preview:true};
 export function notificationPrefs(){
  try{return {...defaultPrefs,...JSON.parse(localStorage.getItem('nex.notifications.v1')||'{}')}}catch{return {...defaultPrefs}}
@@ -38,8 +38,8 @@ export async function playTone(inside=false){
  }catch{return false}
 }
 let noticeTimer;
-export function notice(title,body,action=null,{quiet=false}={}){
- const el=document.querySelector('#nex-notice');if(!el)return;
+export function notice(title,body,action=null,{quiet=false,kind='message'}={}){
+ const el=document.querySelector('#nex-notice');if(!el)return;el.dataset.kind=kind;
  const name=el.querySelector('.notice-name'),text=el.querySelector('.notice-text'),avatar=el.querySelector('.notice-avatar'),main=el.querySelector('.notice-main');
  name.textContent=title;text.textContent=body;avatar.textContent=String(title||'N').trim().slice(0,1).toUpperCase();
  main.onclick=()=>{el.hidden=true;action?.()};el.querySelector('.notice-close').onclick=()=>{el.hidden=true};
@@ -71,7 +71,7 @@ export async function syncPushPrefs(call,prefs){
 }
 export function randomHex(n){return Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>x.toString(16).padStart(2,'0')).join('')}
 export async function qrImage(value){
- const lib=await import('./vendor/qr.js?v=140');
+ const lib=await import('./vendor/qr.js?v=150');
  const q=lib.default||lib;
  return q.toDataURL(value,{width:240,margin:2,errorCorrectionLevel:'M',color:{dark:'#111827',light:'#ffffff'}});
 }

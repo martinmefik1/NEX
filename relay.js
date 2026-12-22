@@ -10,6 +10,14 @@ function pack(sample){
 }
 const table=Float32Array.from({length:256},(_,i)=>Math.sign(i-128)*Math.expm1(Math.abs(i-128)*gain/127)/255);
 const modules=new WeakMap();
+export async function prepareRelay(ctx){
+ if(!ctx?.audioWorklet)throw Error('audio worklet unavailable');
+ if(!modules.has(ctx)){
+  const promise=ctx.audioWorklet.addModule(new URL('./pcm.js?v=150',import.meta.url));
+  modules.set(ctx,promise);promise.catch(()=>modules.delete(ctx))
+ }
+ return modules.get(ctx)
+}
 export async function makeSource(stream,ctx){
  if(!ctx)throw Error('audio unavailable');
  if(ctx.state!=='running')ctx.resume().catch(()=>{});
@@ -20,27 +28,36 @@ export async function makeSource(stream,ctx){
   for(let i=0;i<samples.length;i+=step)buffer[frame++%buffer.length]=pack(samples[Math.floor(i)])
  }
  try{
-  if(!modules.has(ctx))modules.set(ctx,ctx.audioWorklet.addModule(new URL('./pcm.js?v=140',import.meta.url)));
-  await Promise.race([modules.get(ctx),new Promise((_,fail)=>setTimeout(fail,1800))]);
+  await Promise.race([prepareRelay(ctx),new Promise((_,fail)=>setTimeout(fail,900))]);
   proc=new AudioWorkletNode(ctx,'nex-mic');proc.port.onmessage=e=>put(e.data)
  }catch{
   proc=ctx.createScriptProcessor(2048,1,1);
   proc.onaudioprocess=e=>put(e.inputBuffer.getChannelData(0),ctx.sampleRate/16000)
  }
  source.connect(proc);proc.connect(sink);
- let v,canvas,stale=0,last=new Uint8Array();
+ let v,canvas,stale=0,last=new Uint8Array(),size=480,quality=.64;
  if(stream.getVideoTracks().length){
   v=document.createElement('video');v.muted=v.playsInline=v.autoplay=true;v.srcObject=stream;v.play().catch(()=>{});
   canvas=document.createElement('canvas')
  }
  function snapshot(){
-  if(!v||!stream.getVideoTracks()[0]?.enabled||v.readyState<2||!v.videoWidth)return new Uint8Array();
+  if(!v||!stream.getVideoTracks()[0]?.enabled||v.readyState<2||!v.videoWidth){last=new Uint8Array();return last}
   if(drawing||performance.now()-stale<95)return last;
   stale=performance.now();drawing=true;
-  const scale=Math.min(1,320/Math.max(v.videoWidth,v.videoHeight));
+  const scale=Math.min(1,size/Math.max(v.videoWidth,v.videoHeight));
   canvas.width=Math.round(v.videoWidth*scale);canvas.height=Math.round(v.videoHeight*scale);
   canvas.getContext('2d',{alpha:false}).drawImage(v,0,0,canvas.width,canvas.height);
-  canvas.toBlob(async blob=>{try{if(blob&&blob.size<42000&&!closed)last=new Uint8Array(await blob.arrayBuffer())}finally{drawing=false}},'image/jpeg',.52);
+  canvas.toBlob(async blob=>{
+   try{
+    if(!blob||closed)return;
+    if(blob.size>=42000){
+     size=Math.max(192,Math.floor(size*.8));quality=Math.max(.4,quality-.07);return
+    }
+    if(blob.size<22500){size=Math.min(480,size+8);quality=Math.min(.64,quality+.015)}
+    const bytes=await blob.arrayBuffer();
+    if(!closed&&stream.getVideoTracks()[0]?.enabled)last=new Uint8Array(bytes)
+   }finally{drawing=false}
+  },'image/jpeg',quality);
   return last
  }
  return {
@@ -57,12 +74,12 @@ export async function makeSource(stream,ctx){
   }
  }
 }
-export async function streamRelay({client,edge,local,ctx,screen,player,notify,fail,interval,own}){
+export async function streamRelay({client,edge,local,ctx,screen,mix,notify,fail,interval,own}){
  const key=await crypto.subtle.importKey('raw',from64(edge.key),'AES-GCM',false,['encrypt','decrypt']);
  const channel=client.channel('nex-call-'+edge.id,{config:{private:true,broadcast:{self:false,ack:false}}});
- const output=ctx.createMediaStreamDestination(),voices=new Set();
+ const output=ctx.createGain(),voices=new Set();
  let next=0,stopped=false,seq=0,prev=-1,last=0,pos,timer,ready=false,sending=false,painting=false;
- player.srcObject=output.stream;
+ output.connect(mix);
  const draw=async bytes=>{
   if(!bytes.length){screen.hidden=true;return}
   if(painting)return;
@@ -72,7 +89,7 @@ export async function streamRelay({client,edge,local,ctx,screen,player,notify,fa
    let img;
    if(typeof createImageBitmap==='function')img=await createImageBitmap(blob);
    else{img=new Image();img.src=URL.createObjectURL(blob);try{await img.decode()}finally{URL.revokeObjectURL(img.src)}}
-   if(!stopped){screen.width=img.width;screen.height=img.height;screen.getContext('2d').drawImage(img,0,0);screen.hidden=false}
+   if(!stopped){if(screen.width!==img.width||screen.height!==img.height){screen.width=img.width;screen.height=img.height}screen.getContext('2d').drawImage(img,0,0);screen.hidden=false}
    img.close?.()
   }catch{}finally{painting=false}
  };
@@ -81,7 +98,8 @@ export async function streamRelay({client,edge,local,ctx,screen,player,notify,fa
   const b=ctx.createBuffer(1,samples.length,16000),out=b.getChannelData(0);
   for(let i=0;i<samples.length;i++)out[i]=table[samples[i]];
   const voice=ctx.createBufferSource();voice.buffer=b;voice.connect(output);
-  if(next<ctx.currentTime||next>ctx.currentTime+.8)next=ctx.currentTime+.115;
+  if(next<ctx.currentTime)next=ctx.currentTime+Math.min(.33,interval()/1000+.025);
+  if(next>ctx.currentTime+.85){voice.disconnect();return}
   voices.add(voice);voice.onended=()=>{voices.delete(voice);voice.disconnect()};
   voice.start(next);next+=b.duration
  }
@@ -116,13 +134,13 @@ export async function streamRelay({client,edge,local,ctx,screen,player,notify,fa
  });
  function step(){
   if(stopped)return;
-  if(last&&Date.now()-last>6000)fail();
+  if(last&&Date.now()-last>6000){last=0;fail()}
   send();timer=setTimeout(step,interval())
  }
  step();
  return ()=>{
   stopped=true;clearTimeout(timer);client.removeChannel(channel).catch(()=>{});
   for(const s of voices){s.stop();s.disconnect()}
-  output.stream.getTracks().forEach(t=>t.stop());output.disconnect()
+  output.disconnect()
  }
 }

@@ -111,6 +111,9 @@ export function keepLatest(box,contents){
  box.addEventListener('scroll',()=>{
   if(!box.clientHeight)return;
   const pos=box.scrollTop;
+  // A programmatic adjustment may dispatch its scroll event after the
+  // next resize. Keep the saved row until the reader actually moves.
+  if(!following&&anchor&&Math.abs(previous-pos)<.5){restore();return}
   if(box.scrollHeight-pos-box.clientHeight<6&&!box.hasAttribute('data-newer')){following=true;anchor=null}
   else if(pos<previous-1&&performance.now()>settling)pause();
   previous=pos;if(!following)capture()

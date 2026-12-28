@@ -65,11 +65,26 @@ exports.run=async(page,shot)=>{
   return document.querySelector('[data-message=r0038]').getBoundingClientRect().top
  });
  await page.waitForSelector('[data-message=r0000]');
- await page.waitForTimeout(120);
- assert(Math.abs(y-await first.evaluate(n=>n.getBoundingClientRect().top))<3,'scroll anchor moved after prepend');
+ const anchored=async when=>{
+  try{
+   await page.waitForFunction(y=>{
+    const el=document.querySelector('[data-message=r0038]');
+    return el&&Math.abs(el.getBoundingClientRect().top-y)<3
+   },y,{timeout:1750});
+   await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+   assert(Math.abs(y-await first.evaluate(n=>n.getBoundingClientRect().top))<3,when)
+  }catch(error){
+   console.log('History position',when,y,await box.evaluate(el=>({
+    top:el.getBoundingClientRect().top,scroll:el.scrollTop,height:el.scrollHeight,
+    added:el.querySelector('[data-message=r0022]')?.getBoundingClientRect().height,
+    y:el.querySelector('[data-message=r0038]')?.getBoundingClientRect().top
+   })));
+   throw error
+  }
+ };
+ await anchored('after prepend');
  await page.locator('[data-message=r0022]').evaluate(el=>el.style.height='400px');
- await page.waitForTimeout(120);
- assert(Math.abs(y-await first.evaluate(n=>n.getBoundingClientRect().top))<3,'delayed media moved visible bubble');
+ await anchored('after delayed media');
  await box.evaluate(el=>el.scrollTop=el.scrollHeight);
  await page.waitForSelector('[data-message=r0199]');
  await jump.click();

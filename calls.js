@@ -1,12 +1,12 @@
-import {popup,line} from './pulse.js?v=150';
-import {hint} from './capture.js?v=150';
-import {unlockSound,notificationPrefs} from './extras.js?v=150';
-import {flow} from './flow.js?v=150';
+import {popup,line} from './pulse.js?v=151';
+import {hint} from './capture.js?v=151';
+import {unlockSound,notificationPrefs} from './extras.js?v=151';
+import {flow} from './flow.js?v=151';
 const phone='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.85"><path d="M5 3h3l2 5-2.6 2A16 16 0 0 0 14 16.6l2-2.6 5 2v3c0 1-1 2-2 2C10 20 4 14 3 5c0-1 1-2 2-2Z"/></svg>';
 const cam='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.85"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-4v12l-6-4"/></svg>';
 const mic='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.85"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v4"/></svg>';
 const flip='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"><path d="M3 9a9 9 0 0 1 16-3l1 2m0-5v5h-5m6 7a9 9 0 0 1-16 3l-1-2m0 5v-5h5"/></svg>';
-import {makeSource,streamRelay,prepareRelay} from './relay.js?v=150';
+import {makeSource,streamRelay,prepareRelay} from './relay.js?v=151';
 const svg=d=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.85"><path d="'+d+'"/></svg>';
 const output=svg('M3 9h4l5-4v14l-5-4H3z M16 8q4 4 0 8 M19 4q7 8 0 16');
 const people=svg('M15 20a7 7 0 0 0-14 0 M12 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M15 10h8m-4-4v8');
@@ -21,6 +21,18 @@ const rpc=async(op,room=null,other=null,packet={},known=-1)=>{
  if(error)throw error;
  return data
 };
+// The other phone may already be ringing when the response is lost.
+// Read the same room on the recovered route, without replaying start/accept.
+async function enterRoom(s){
+ try{
+  return await rpc(s.incoming?'accept':'start',s.id,s.incoming?null:s.other,{video:s.video})
+ }catch(err){
+  if(err.code||s!==active)throw err;
+  const row=await rpc('read',s.id);
+  if(!row||row.ring||row.room!==s.id||!row.people?.some(p=>p.id===uid&&p.state==='joined'))throw err;
+  return row
+ }
+}
 function errorText(e){
  const text=String(e?.message||'');
  if(text.includes('busy'))return 'Собеседник занят';
@@ -83,14 +95,22 @@ function free(edge){
 function leave(s,message,report=true){
  if(!s||s!==active)return;
  active=null;silence(s);clearInterval(s.clock);clearTimeout(s.noteTimer);
- if(report&&s.sent)rpc('leave',s.id).catch(()=>{});
+ if(report&&(s.sent||s.entering))rpc('leave',s.id).catch(()=>{});
  s.warm?.close();
  if(s.deviceChange)navigator.mediaDevices?.removeEventListener?.('devicechange',s.deviceChange);
  s.edges.forEach(free);s.source?.then(src=>src.close()).catch(()=>{});
  stop(s.stream);s.modal.close();s.modal.remove();
+ window.dispatchEvent(new Event('nex:call-ended'));
  if(message)hint(message);checkAt=Date.now()+1300
 }
 function panel(p,video,incoming,id){
+ // Avoid mixing a voice message, story or clip with the call.
+ for(const media of document.querySelectorAll('.wave-player audio,.video-round,.media-preview video,#story-video')){
+  if(media.classList.contains('video-round'))media.ref?.reset();
+  media.pause()
+ }
+ const pause=document.querySelector('.story-view .story-pause:not([aria-pressed=true])');
+ pause?.click();
  const modal=popup('Звонок','<div class="call-area"><div class="participants"></div><video playsinline muted autoplay class="near" hidden></video><div class="call-line"><span></span><strong></strong><small></small></div><div class="call-msg" role="status" hidden></div><button class="hear" hidden>Включить звук</button><div class="call-controls"></div><section class="call-sheet" hidden></section></div>');
  modal.classList.add('in-call');modal.setAttribute('aria-label','Звонок');
  const $=q=>modal.querySelector(q);
@@ -281,12 +301,17 @@ function controls(s){
  const toggle=(kind,b)=>{
   const t=stream.getTracks().find(x=>x.kind===kind);if(!t)return;
   t.enabled=!t.enabled;b.classList.toggle('off',!t.enabled);b.setAttribute('aria-pressed',String(!t.enabled));
-  if(kind==='video')$('.near').hidden=!t.enabled
+  if(kind==='video'){
+   $('.near').hidden=!t.enabled;
+   s.source?.then(source=>source.resetCamera()).catch(()=>{})
+  }
  };
  const mute=s.control('mute-call','Микрофон',mic,()=>toggle('audio',mute));
  s.control('output-call','Звук',output,()=>routes(s));
+ mute.setAttribute('aria-pressed','false');
  if(s.video){
   const v=s.control('video-call','Камера',cam,()=>toggle('video',v));
+  v.setAttribute('aria-pressed','false');
   const change=s.control('swap-call','Сменить',flip,async()=>{
    if(change.disabled)return;change.disabled=true;let next;const changed=[];const track=stream.getVideoTracks()[0];
    try{
@@ -298,7 +323,9 @@ function controls(s){
      if(sender){await sender.replaceTrack(fresh);changed.push(sender)}
     }
     if(s!==active){stop(next);return}
-    stream.removeTrack(track);track.stop();stream.addTrack(fresh);s.front=!s.front;
+    fresh.enabled=track.enabled;
+    stream.removeTrack(track);stream.addTrack(fresh);track.stop();s.front=!s.front;
+    s.source?.then(source=>source.resetCamera()).catch(()=>{});
     $('.near').srcObject=stream;$('.near').style.transform=s.front?'scaleX(-1)':'none'
    }catch{await Promise.allSettled(changed.map(tx=>tx.replaceTrack(track)));stop(next);if(active===s)s.message('Другая камера недоступна')}finally{change.disabled=false}
   })
@@ -326,11 +353,11 @@ function watch(s){
   if(live.length){
    label=Math.floor(elapsed/60)+':'+String(elapsed%60).padStart(2,'0');
    if(live.some(e=>e.via))label+=' · Через сервер';
-   if(s.video&&live.some(e=>e.via&&!e.canvas.hidden||e.player.videoWidth))s.modal.classList.add('has-picture')
-  }else label=edges.some(e=>e.via)?'Подключаем через сервер…':s.started?'Возвращаем связь…':'Соединяем…';
+  }else label=s.started?'Возвращаем связь…':edges.some(e=>e.via)?'Подключаем через сервер…':'Соединяем…';
+  if(s.video)s.modal.classList.toggle('has-picture',live.some(e=>e.via?!e.canvas.hidden:e.player.videoWidth>0));
   for(const e of edges){
    if(!e.via&&!e.live&&now>e.fallbackAt)fallback(s,e);
-   if(e.via&&e.lastPacket&&now-e.lastPacket>6000){e.live=false;delete e.tile.dataset.live}
+   if(e.via&&e.lastPacket&&now-e.lastPacket>6000){e.live=false;e.canvas.hidden=true;delete e.tile.dataset.live}
    if(e.via&&!e.live&&now-(e.lastPacket||e.viaAt)>22500&&edges.length===1)return leave(s,'Нет связи с собеседником. Проверьте сеть и перезвоните.')
   }
  }
@@ -482,7 +509,9 @@ async function join(s){
    preferSpeaker(s)
   }
   const savedDB=db,token=device;
-  const row=await rpc(s.incoming?'accept':'start',s.id,s.incoming?null:s.other,{video:s.video});
+  s.entering=true;
+  const row=await enterRoom(s);
+  if(!row)throw Error('empty response');
   if(s!==active){savedDB.rpc('nex_rtc',{op:'leave',rid:s.id,device_id:token}).then(()=>{});return}
   s.sent=true;s.joining=false;apply(s,row);wake()
  }catch(err){
@@ -524,5 +553,16 @@ export const calls={
   d.querySelectorAll('.dial-modes button').forEach(b=>b.onclick=()=>{d.close();this.dial(p,b.hasAttribute('data-video'))})
  },icon:phone
 };
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()});
+function resumeCall(){
+ const s=active;
+ if(s?.stream){
+  if(s.ctx?.state!=='running')s.ctx?.resume().catch(()=>{});
+  if(s.video&&s.stream.getVideoTracks()[0]?.enabled)s.$('.near').play().catch(()=>{});
+  for(const e of s.edges.values())if(e.player.paused)play(s,e);
+  preferSpeaker(s)
+ }
+ wake()
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)resumeCall()});
+window.addEventListener('online',resumeCall);
 window.addEventListener('pagehide',()=>leave(active,''));

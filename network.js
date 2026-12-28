@@ -24,14 +24,14 @@ export async function nexFetch(input,init){
  const request=new Request(input,init),u=new URL(request.url);
  if(u.origin!==origin)return fetch(request);
  const read=request.method==='GET'||request.method==='HEAD',blob=u.pathname.startsWith('/storage/');
- const health=u.pathname==='/auth/v1/health';
+ const health=u.pathname==='/auth/v1/health',call=u.pathname==='/rest/v1/rpc/nex_rtc';
  if(checking&&!read&&u.pathname.startsWith('/auth/'))await checking;
  const first=viaBackup;
  const once=async relay=>{
   const ctrl=new AbortController(),cancel=()=>ctrl.abort();
   if(request.signal.aborted)ctrl.abort();
   else request.signal.addEventListener('abort',cancel,{once:true});
-  let timer=setTimeout(cancel,health?2400:read&&relay===first?4800:blob?95000:21000);
+  let timer=setTimeout(cancel,call?6200:health?2400:read&&relay===first?4800:blob?95000:21000);
   try{
    const url=relay?backup+u.pathname+u.search:request.url;
    const opts={method:request.method,headers:request.headers,signal:ctrl.signal,credentials:'omit',cache:'no-store',redirect:'error',keepalive:request.keepalive||u.pathname.endsWith("/rpc/nex_pulse")};

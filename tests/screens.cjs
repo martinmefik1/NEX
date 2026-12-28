@@ -1,6 +1,7 @@
 const {chromium,webkit,devices}=require('playwright-core'),fs=require('fs'),assert=require('node:assert/strict');
 const qrBundle=require('esbuild').buildSync({entryPoints:[require.resolve('qrcode/lib/browser.js')],bundle:true,format:'esm',write:false}).outputFiles[0].text;
 require('./foreground.cjs');
+const longThread=require('./history.cjs');
 const fixture=`
 const me={id:'me',display_name:'Никита',username:'nikita',profile_color:'violet'};
 const partner={id:'p1',display_name:'Алиса',username:'alice',profile_color:'rose',status_text:'На связи',bio:'Снимаю город и собираю плейлисты для прогулок.'};
@@ -102,6 +103,22 @@ window.captionQA=async()=>{
 };
 window.openFolder=()=>editFolder();
 window.resetDialog=()=>{openPeer(partner);return loadThread()};
+window.draftQA=async()=>{
+ const input=$('#message-body');
+ input.value='Вечером дома';
+ openPeer({...partner,id:'p2',username:'petr'});
+ const blank=input.value;
+ input.value='Другой черновик';
+ await window.resetDialog();
+ const saved=input.value;
+ input.value='';
+ return [blank,saved]
+};
+window.failStoryQA=()=>{
+ const original=feedPhoto;
+ let n=0;
+ feedPhoto=async x=>{if(!n++)return null;feedPhoto=original;return partner.avatar_url}
+};
 window.addSecret=async()=>{threadData.push({id:'mH',body:'Скрытое сообщение',hidden_body:'Встречаемся в парке',sender_id:'me',created_at:postTime});await loadThread()};
 window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(partner),created_at:postTime});return loadThread()};
 `;
@@ -124,7 +141,7 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
   if(u.origin!=='https://nex.invalid')return r.abort();
   const file=u.pathname.slice(1)||'index.html';
   if(!/^[a-z0-9._/-]+$/.test(file)||file.includes('..')||!fs.existsSync(file))return r.abort();
-  if(!guest&&file==='messenger.js')return r.fulfill({contentType:'text/javascript',body:fs.readFileSync(file,'utf8').replace(/boot\(\);\s*$/,fixture)});
+  if(!guest&&file==='messenger.js')return r.fulfill({contentType:'text/javascript',body:fs.readFileSync(file,'utf8').replace(/boot\(\);\s*$/,fixture+longThread.fixture)});
   return r.fulfill({path:file})
  });
  fs.mkdirSync('screenshots',{recursive:true});
@@ -141,6 +158,10 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
   }
  });
  await page.goto('https://nex.invalid/');
+ await longThread.run(page,testWebKit?null:shot);
+ assert.deepEqual(await page.evaluate(()=>window.draftQA()),['','Вечером дома']);
+ console.log('Chat drafts isolated in memory passed');
+ if(process.env.HISTORY_ONLY){await b.close();return}
  if(testWebKit){
   await page.waitForSelector('#peer-avatar.present');
   const fit=async()=>assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
@@ -434,11 +455,14 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  await shot('viewed');
  await page.evaluate(()=>window.anotherStory());
  assert(!await rings.evaluate(b=>b.classList.contains('viewed')));
- await rings.click();await page.waitForSelector('.story-view .story-bed img');
+ await page.evaluate(()=>window.failStoryQA());
+ await rings.click();await page.waitForSelector('.story-retry');
+ assert.equal(await rings.getAttribute('data-seen'),'4');
+ await page.locator('.story-retry').click();await page.waitForSelector('.story-view .story-bed img');
  assert.equal(await page.locator('.story-description p').textContent(),'Новая история');
  await page.locator('#account-dialog [aria-label="Закрыть"]').click();
  assert.deepEqual(await page.evaluate(()=>window.seenQA),['s3','s2','s','s4']);
- console.log('Story marks, resume, sync and new-frame reset passed');
+ console.log('Story marks, resume, sync, retry and new-frame reset passed');
  await page.evaluate(()=>window.showRelease());
  await page.waitForSelector('dialog.release-news');
  await page.locator('dialog.release-news .form-primary').click();

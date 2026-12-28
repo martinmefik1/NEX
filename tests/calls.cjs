@@ -79,7 +79,11 @@ const path=require('path');
     client.channel('nex-qa-'+fixture.me.user.id).on('postgres_changes',{event:'*',schema:'public',table:'nex_call_events',filter:'actor=eq.'+fixture.me.user.id},()=>calls.receive()).subscribe();
     calls.start(client,fixture.me.user.id,async()=>people[0]);window.target=fixture.other
    }else{
-    const client={rpc:(op,p)=>exchange(p),channel(topic){return {on(k,opt,fn){events[topic]=fn;return this},subscribe(fn){fn('SUBSCRIBED')},send:msg=>broadcast(topic,msg),topic}},removeChannel:async c=>{delete events[c.topic]}};
+    const client={rpc:async(op,p)=>{
+     const response=await exchange(p);
+     if(window.lost===p.op){window.lost=null;window.recoveries++;return {error:{message:'Failed to fetch',code:''}}}
+     return response
+    },channel(topic){return {on(k,opt,fn){events[topic]=fn;return this},subscribe(fn){fn('SUBSCRIBED')},send:msg=>broadcast(topic,msg),topic}},removeChannel:async c=>{delete events[c.topic]}};
     calls.start(client,id,async key=>people.find(p=>p.id===key),()=>people);window.target=people[1]
    }
   },{id,people,fixture:live?{me:live[id==='a'?0:1],other:{...people[1],id:live[id==='a'?1:0].user.id}}:null,force:!!live||!!process.env.RELAY});
@@ -121,6 +125,9 @@ const path=require('path');
     ...window.noBT?[]:[{deviceId:'ear',kind:'audiooutput',label:'AirPods Pro'}]]});
    Object.defineProperty(HTMLMediaElement.prototype,'setSinkId',{configurable:true,value:async function(id){this.dataset.testSink=id}})
   });
+  if(mockOutput){
+   await Promise.all([a,other].map((p,i)=>p.evaluate(op=>{window.lost=op;window.recoveries=0},i?'accept':'start')))
+  }
   await a.evaluate(()=>calls.choose(target));
   if(video&&!via){await a.waitForTimeout(360);await shot('dial',a)}
   await a.click(video?'[data-video]':'[data-audio]');
@@ -130,6 +137,21 @@ const path=require('path');
   await Promise.all([a,other].map(p=>stats(p,1,video,via)));
   console.log('Both sides playing after answer in ms',Date.now()-started,'video',video,'relay',via);
   if(mockOutput){
+   for(const p of [a,other])assert.equal(await p.evaluate(()=>window.recoveries),1);
+   console.log('Both start and accept responses lost, same room recovered without a second call');
+   await a.click('.video-call');
+   await other.waitForSelector('.call-tile canvas[hidden]',{state:'attached',timeout:3300});
+   await a.evaluate(()=>{
+    const real=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    window.origGum=real;
+    navigator.mediaDevices.getUserMedia=constraints=>real({...constraints,video:true})
+   });
+   await a.click('.swap-call');await a.waitForSelector('.swap-call:enabled',{timeout:3500});
+   assert.equal(await a.locator('.near').evaluate(el=>el.srcObject.getVideoTracks()[0].enabled),false);
+   await a.click('.video-call');
+   await a.evaluate(()=>{navigator.mediaDevices.getUserMedia=window.origGum;delete window.origGum});
+   await Promise.all([a,other].map(p=>stats(p,1,true,true)));
+   console.log('Camera stays muted across camera switch and resumes with two-way video passed');
    await a.waitForSelector('.far[data-test-sink=sp]',{state:'attached'});
    await a.click('.output-call');
    await a.waitForSelector('.routes button');

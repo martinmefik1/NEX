@@ -342,3 +342,18 @@ dialog.pulse-dialog.dial-card{border:1px solid var(--line);border-radius:34px;ba
  #nex-notice{top:calc(64px + env(safe-area-inset-top))}
  body:has(.sidebar.preferences) #nex-notice{top:auto;bottom:calc(16px + env(safe-area-inset-bottom))}
 }
+
+/* Navigation stays above the composer when the keyboard resizes the chat. */
+.history-tools{position:relative;flex:0 0 0;z-index:3}
+#latest-message,.history-page{background:var(--panel);color:var(--accent);border:1px solid var(--line);box-shadow:0 4px 16px #0b122518}
+#latest-message:not([hidden]){display:grid;place-items:center;position:absolute;bottom:12px;right:14px;width:44px;height:44px;border-radius:50%;backdrop-filter:blur(16px)}
+#latest-message span{position:absolute;top:-9px;min-width:21px;padding:3px 6px;border-radius:14px;background:var(--accent-solid);color:white;font-size:11px;font-weight:650}
+.history-page:not([hidden]){display:block;font-size:13px;font-weight:600;margin:12px auto;padding:10px 18px;border-radius:22px}
+.history-page:disabled{opacity:.68}
+#private-scroll[data-loading] .history-page{cursor:progress}
+[data-motion=true] #latest-message:not([hidden]){animation:latest-in .17s ease-out}
+@keyframes latest-in{from{opacity:0;transform:translateY(6px) scale(.93)}to{opacity:1;transform:none}}
+
+
+.immersive .story-retry{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:4;display:grid;gap:12px;width:min(280px,86%);border-radius:24px;padding:20px;background:#15192de0;border:1px solid #ffffff36;color:white;backdrop-filter:blur(20px)}
+.immersive .story-retry span{padding:10px 14px;background:#ffffff25;border-radius:20px}

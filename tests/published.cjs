@@ -17,6 +17,7 @@ module.exports=async function checkPages(browser){
    console.log('Skipping exact asset comparison for a different version on Pages',local);
    return;
   }
+  assert.equal(await page.locator('#latest-message').count(),1);
   assert.equal(await page.locator('#service-row').count(),1);
   assert.equal(await page.locator('#channel-row').count(),1);
   await page.waitForSelector('[data-nex=signup]',{state:'visible',timeout:17000});
@@ -33,7 +34,14 @@ module.exports=async function checkPages(browser){
   console.log('Published bytes match all',files.length,'release files');
   await page.waitForFunction(()=>navigator.serviceWorker?.controller?.state==='activated',null,{timeout:22000});
   const cached=await page.evaluate(async key=>(await (await caches.open(key)).keys()).length,'nex-shell-v'+release);
-  assert(cached>=25,'Missing offline assets');
+  assert(cached>=33,'Missing offline assets');
+  const offlineHistory=await page.evaluate(async v=>{
+   const cache=await caches.open('nex-shell-v'+v);
+   const data=await cache.match('./history.js?v='+v);
+   return data?.text()
+  },release);
+  assert.equal(offlineHistory,fs.readFileSync('history.js','utf8'),'Offline history module');
+  console.log('Offline history module matches this release');
   assert.deepEqual(pageErrors,[]);
   console.log('Live PWA ready with',cached,'cached assets and no page errors');
  } finally {await page.close()}

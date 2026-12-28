@@ -71,14 +71,35 @@ export function attachMenu(btn,fire,canHide=true){
  btn.onkeydown=e=>{if(e.key==='ArrowUp'||e.key==='F10'){e.preventDefault();menu()}}
 }
 export function keepLatest(box,contents){
- let following=true,raf,start,settling=0,previous=0;
+ let following=true,raf,start,settling=0,previous=0,anchor=null;
+ // Keep the first visible bubble fixed while a previous page or a photo expands.
+ function capture(){
+  if(following||!box.clientHeight)return;
+  const top=box.getBoundingClientRect().top;
+  const rows=contents.children;
+  let lo=0,hi=rows.length;
+  while(lo<hi){
+   const mid=(lo+hi)>>1;
+   if(rows[mid].getBoundingClientRect().bottom<=top)lo=mid+1;else hi=mid
+  }
+  const row=rows[lo];
+  anchor=row?.dataset.message?{row,id:row.dataset.message,y:row.getBoundingClientRect().top-top}:null
+ }
+ function restore(){
+  if(!anchor||following||!box.clientHeight)return;
+  if(!anchor.row.isConnected)anchor.row=[...contents.children].find(x=>x.dataset.message===anchor.id);
+  if(!anchor.row){anchor=null;return}
+  const delta=anchor.row.getBoundingClientRect().top-box.getBoundingClientRect().top-anchor.y;
+  if(Math.abs(delta)>.75)box.scrollTop+=delta;
+  previous=box.scrollTop
+ }
  function snap(){
   if(!following||!box.clientHeight||box.closest('[hidden]'))return;
   box.scrollTop=box.scrollHeight;previous=box.scrollTop
  }
- const settle=()=>{if(following){cancelAnimationFrame(raf);raf=requestAnimationFrame(snap)}};
- const pause=()=>{following=false;settling=0;cancelAnimationFrame(raf)};
- const end=()=>{following=true;snap();settle()};
+ const settle=()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>following?snap():restore())};
+ const pause=()=>{following=false;settling=0;cancelAnimationFrame(raf);capture()};
+ const end=()=>{following=true;anchor=null;snap();settle()};
  function open(){
   settling=performance.now()+2400;end();
   for(const delay of [45,135,280,550,1000,1900])setTimeout(()=>{if(performance.now()<settling)snap()},delay)
@@ -90,14 +111,17 @@ export function keepLatest(box,contents){
  box.addEventListener('scroll',()=>{
   if(!box.clientHeight)return;
   const pos=box.scrollTop;
-  if(box.scrollHeight-pos-box.clientHeight<6)following=true;
+  // A programmatic adjustment may dispatch its scroll event after the
+  // next resize. Keep the saved row until the reader actually moves.
+  if(!following&&anchor&&Math.abs(previous-pos)<.5){restore();return}
+  if(box.scrollHeight-pos-box.clientHeight<6&&!box.hasAttribute('data-newer')){following=true;anchor=null}
   else if(pos<previous-1&&performance.now()>settling)pause();
-  previous=pos
+  previous=pos;if(!following)capture()
  },{passive:true});
- const size=new ResizeObserver(snap);size.observe(box);size.observe(contents);
+ const size=new ResizeObserver(()=>following?snap():restore());size.observe(box);size.observe(contents);
  for(const ev of ['load','loadedmetadata','loadeddata'])contents.addEventListener(ev,settle,true);
  window.visualViewport?.addEventListener('resize',settle);
- return {end,open,pause,settle}
+ return {end,open,pause,settle,capture,restore,following:()=>following}
 }
 export function mobileViewport(tail){
  const vv=window.visualViewport,app=$('#app');if(!vv)return;

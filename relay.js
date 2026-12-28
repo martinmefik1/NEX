@@ -13,7 +13,7 @@ const modules=new WeakMap();
 export async function prepareRelay(ctx){
  if(!ctx?.audioWorklet)throw Error('audio worklet unavailable');
  if(!modules.has(ctx)){
-  const promise=ctx.audioWorklet.addModule(new URL('./pcm.js?v=150',import.meta.url));
+  const promise=ctx.audioWorklet.addModule(new URL('./pcm.js?v=151',import.meta.url));
   modules.set(ctx,promise);promise.catch(()=>modules.delete(ctx))
  }
  return modules.get(ctx)
@@ -35,7 +35,7 @@ export async function makeSource(stream,ctx){
   proc.onaudioprocess=e=>put(e.inputBuffer.getChannelData(0),ctx.sampleRate/16000)
  }
  source.connect(proc);proc.connect(sink);
- let v,canvas,stale=0,last=new Uint8Array(),size=480,quality=.64;
+ let v,canvas,cameraRevision=0,stale=0,last=new Uint8Array(),size=480,quality=.64;
  if(stream.getVideoTracks().length){
   v=document.createElement('video');v.muted=v.playsInline=v.autoplay=true;v.srcObject=stream;v.play().catch(()=>{});
   canvas=document.createElement('canvas')
@@ -43,7 +43,7 @@ export async function makeSource(stream,ctx){
  function snapshot(){
   if(!v||!stream.getVideoTracks()[0]?.enabled||v.readyState<2||!v.videoWidth){last=new Uint8Array();return last}
   if(drawing||performance.now()-stale<95)return last;
-  stale=performance.now();drawing=true;
+  stale=performance.now();drawing=true;const revision=cameraRevision;
   const scale=Math.min(1,size/Math.max(v.videoWidth,v.videoHeight));
   canvas.width=Math.round(v.videoWidth*scale);canvas.height=Math.round(v.videoHeight*scale);
   canvas.getContext('2d',{alpha:false}).drawImage(v,0,0,canvas.width,canvas.height);
@@ -55,12 +55,18 @@ export async function makeSource(stream,ctx){
     }
     if(blob.size<22500){size=Math.min(480,size+8);quality=Math.min(.64,quality+.015)}
     const bytes=await blob.arrayBuffer();
-    if(!closed&&stream.getVideoTracks()[0]?.enabled)last=new Uint8Array(bytes)
+    if(!closed&&revision===cameraRevision&&stream.getVideoTracks()[0]?.enabled)last=new Uint8Array(bytes)
    }finally{drawing=false}
   },'image/jpeg',quality);
   return last
  }
  return {
+  resetCamera(){
+   if(closed||!v)return;
+   cameraRevision++;last=new Uint8Array();
+   v.pause();v.srcObject=null;
+   if(stream.getVideoTracks()[0]?.enabled){v.srcObject=stream;v.play().catch(()=>{})}
+  },
   read(pos){
    const start=Math.max(pos??frame-1920,frame-7000,0),audio=new Uint8Array(frame-start);
    for(let i=0;i<audio.length;i++)audio[i]=buffer[(start+i)%buffer.length];
@@ -78,18 +84,18 @@ export async function streamRelay({client,edge,local,ctx,screen,mix,notify,fail,
  const key=await crypto.subtle.importKey('raw',from64(edge.key),'AES-GCM',false,['encrypt','decrypt']);
  const channel=client.channel('nex-call-'+edge.id,{config:{private:true,broadcast:{self:false,ack:false}}});
  const output=ctx.createGain(),voices=new Set();
- let next=0,stopped=false,seq=0,prev=-1,last=0,pos,timer,ready=false,sending=false,painting=false;
+ let next=0,stopped=false,seq=0,prev=-1,last=0,pos,timer,ready=false,sending=false,painting=false,displayRevision=0;
  output.connect(mix);
  const draw=async bytes=>{
-  if(!bytes.length){screen.hidden=true;return}
+  if(!bytes.length){displayRevision++;screen.hidden=true;return}
   if(painting)return;
-  painting=true;
+  painting=true;const revision=displayRevision;
   try{
    const blob=new Blob([bytes],{type:'image/jpeg'});
    let img;
    if(typeof createImageBitmap==='function')img=await createImageBitmap(blob);
    else{img=new Image();img.src=URL.createObjectURL(blob);try{await img.decode()}finally{URL.revokeObjectURL(img.src)}}
-   if(!stopped){if(screen.width!==img.width||screen.height!==img.height){screen.width=img.width;screen.height=img.height}screen.getContext('2d').drawImage(img,0,0);screen.hidden=false}
+   if(!stopped&&revision===displayRevision){if(screen.width!==img.width||screen.height!==img.height){screen.width=img.width;screen.height=img.height}screen.getContext('2d').drawImage(img,0,0);screen.hidden=false}
    img.close?.()
   }catch{}finally{painting=false}
  };

@@ -2,6 +2,9 @@ const assert=require('node:assert/strict');
 exports.fixture=`
 window.largeHistory=async()=>{
  const original=sb.from,origRPC=sb.rpc;
+ document.addEventListener('error',e=>{
+  if(e.target.tagName==='AUDIO')window.mediaQA=[e.target.error?.code,e.target.error?.message]
+ },true);
  const script=['Мы на месте!','Только вышла, буду через пять минут','Отлично, ждём у входа','Скинь точку на карте','Уже вижу вас 👋','Тогда заходим?','Да, пошли!','Иду за кофе, тебе взять?','Капучино, спасибо','Окей ☕'];
  const records=Array.from({length:1230},(_,i)=>({
   id:'r'+String(i).padStart(4,'0'),sender_id:i%2?'me':'p1',recipient_id:i%2?'p1':'me',
@@ -97,7 +100,14 @@ exports.run=async(page,shot)=>{
  await page.waitForSelector('[data-message=r0088] mark');
  assert.equal(await page.evaluate(()=>window.historyMe.bad),false);
  await page.evaluate(()=>window.historyMe.reset());
- await page.waitForSelector('.wave-toggle');
+ await page.waitForSelector('.wave-toggle').catch(async error=>{
+  console.log('After history reset',await box.evaluate(el=>JSON.stringify({
+   pos:el.scrollTop,client:el.clientHeight,height:el.scrollHeight,
+   media:el.querySelector('.media-slot')?.outerHTML.slice(0,210),n:el.querySelectorAll('[data-message]').length,
+   audio:window.mediaQA
+  })));
+  throw error
+ });
  console.log('1,231 rows, quoted and pinned jumps, paging in both directions, late media anchor, unread count and search passed')
 };
 

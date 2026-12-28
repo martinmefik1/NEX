@@ -878,7 +878,7 @@ function leaveThread(){
  document.querySelectorAll('.pulse-dialog:not(.in-call)').forEach(d=>d.close());
  shutdownMedia();$('#start-call').hidden=true;if($('#outbox-list'))$('#outbox-list').closest('dialog').close();$('#pending-send').hidden=true;$('#pending-send').onclick=null;$('#pending-send').replaceChildren();
  if(picking){closePicker();picking=null}
- pin=null;reactions=[];setReply(null);mediaObserver?.disconnect();
+ pin=null;reactions=[];setReply(null);mediaObserver?.disconnect();cancelAnimationFrame(mediaFrame);
  signal(null);clearTimeout(activityTimer);activity=visit=null;cancelVoice();dropFiles();hideMenu();
  $('#pinned-bar').hidden=true;threadRows.clear();readKey='';threadRevision++;
 }
@@ -978,6 +978,8 @@ async function fetchFile(m,c){
  return entry.task
 }
 async function fillSlot(slot,m){
+ if(slot.hasAttribute('aria-busy')||slot.querySelector('img,audio,video'))return;
+ slot.setAttribute('aria-busy','true');
  const c=thread();
  try{
   const url=await fetchFile(m,c);if(!current(c)||!slot.isConnected)return;
@@ -993,8 +995,9 @@ async function fillSlot(slot,m){
   if(m.media==='voice'||m.media==='round')addTranscript(slot,el,m);
   tail.settle();
  }catch{if(slot.isConnected)slot.innerHTML='<button data-retry="'+m.id+'" class="file-card">Повторить загрузку</button>'}
+ finally{slot.removeAttribute('aria-busy')}
 }
-let mediaObserver;
+let mediaObserver,mediaFrame;
 function mountFiles(){
  mediaObserver ||=new IntersectionObserver(entries=>{
   for(const entry of entries)if(entry.isIntersecting){
@@ -1003,10 +1006,27 @@ function mountFiles(){
   }
  },{root:$('#private-scroll'),rootMargin:'250px'});
  mediaObserver.disconnect();
- for(const el of document.querySelectorAll('.media-slot')){
+ const waiting=[];
+ for(const el of listBox.querySelectorAll('.media-slot')){
   const m=threadRows.get(el.dataset.media);
-  if(m&&m.media!=='file'&&!el.querySelector('img,audio,video,[data-retry]'))mediaObserver.observe(el)
+  if(m&&m.media!=='file'&&!el.hasAttribute('aria-busy')&&!el.querySelector('img,audio,video,[data-retry]')){
+   mediaObserver.observe(el);waiting.push(el)
+  }
  }
+ // After a large jump WebKit may still be observing the previous viewport.
+ // Check only pending cells, once, after positioning the new page.
+ cancelAnimationFrame(mediaFrame);
+ if(waiting.length)mediaFrame=requestAnimationFrame(()=>{
+  const area=viewBox.getBoundingClientRect();
+  if(!area.height)return;
+  for(const el of waiting){
+   if(!el.isConnected||el.querySelector('img,audio,video,[data-retry]'))continue;
+   const r=el.getBoundingClientRect(),m=threadRows.get(el.dataset.media);
+   if(m&&r.height&&r.bottom>=area.top&&r.top<=area.bottom){
+    mediaObserver.unobserve(el);fillSlot(el,m)
+   }
+  }
+ })
 }
 async function downloadFile(m){
  const c=thread();

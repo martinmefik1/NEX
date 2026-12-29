@@ -237,7 +237,7 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  await page.locator('.pulse-dialog .dismiss').last().click();
  await page.evaluate(()=>window.apps17());
  assert.equal(await page.locator('.nx-app button').count(),9);
- await page.locator('.nx-app button').last().click();
+ await shot('tools');await page.locator('.nx-app button').last().click();
  await page.locator('.nx-fields input[type=number]').nth(0).fill('1200');
  await page.locator('.nx-fields input[type=number]').nth(1).fill('3');
  assert((await page.locator('.nx-fields').last().textContent()).includes('400.00'));

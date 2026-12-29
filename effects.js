@@ -28,7 +28,11 @@ export function cameraTools(view,flip,track,kind,hint){
  let zoom=1,start,base,last=0;
  const opt={blur:kind==='round'&&localStorage.getItem('nex.clipBlur')==='1'};
  const sync=()=>{blur.setAttribute('aria-pressed',String(opt.blur));light.hidden=!track()?.getCapabilities?.().torch;view.style.filter=choice.value};
- blur.onclick=()=>{opt.blur=!opt.blur;if(kind==='round')localStorage.setItem('nex.clipBlur',opt.blur?'1':'0');sync()};
+ blur.onclick=async()=>{opt.blur=!opt.blur;
+  const t=track();if(t?.getCapabilities?.().backgroundBlur?.includes?.(true)){
+   try{await t.applyConstraints({advanced:[{backgroundBlur:opt.blur}]})}catch{}
+  }
+  if(kind==='round')localStorage.setItem('nex.clipBlur',opt.blur?'1':'0');sync()};
  light.onclick=async()=>{try{const t=track();await t.applyConstraints({advanced:[{torch:!t.getSettings().torch}]});light.setAttribute('aria-pressed',String(t.getSettings().torch))}catch{hint('Вспышка недоступна')}};
  choice.onchange=sync;
  const distance=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);

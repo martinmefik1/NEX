@@ -24,3 +24,4 @@ dialog.in-call.nx-folded[open]{position:fixed!important;inset:calc(5px + env(saf
 .in-call.has-picture .call-line{top:calc(58px + env(safe-area-inset-top))}
 .nx-call-top{max-width:100%}.nx-call-top button{touch-action:manipulation}.nx-call-top [data-accept]{background:#126438}
 .nx-camera{top:calc(70px + env(safe-area-inset-top))}.nx-camera button,.nx-camera select{padding-inline:7px}.nx-camera button[aria-pressed=true]{background:#325dc7!important}
+.nx-photo-sticker .media-slot img{width:148px!important;background:transparent!important;object-fit:contain;max-height:175px!important}.nx-photo-sticker .media-slot{background:none!important}.nx-photo-sticker.time{background:#0005}

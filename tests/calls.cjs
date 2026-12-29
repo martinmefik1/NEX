@@ -4,7 +4,7 @@ const path=require('path');
  const srv=http.createServer((req,res)=>{
  let f=decodeURI(req.url.split('?')[0]);if(f==='/favicon.ico'){res.writeHead(204);return res.end()}
  res.setHeader('content-type','text/javascript');
- if(f==='/'){res.setHeader('content-type','text/html');return res.end('<!doctype html><meta charset=utf-8><title>NEX</title><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/pulse.css"><link rel="stylesheet" href="/flow.css"><body></body>')}
+ if(f==='/'){res.setHeader('content-type','text/html');return res.end('<!doctype html><meta charset=utf-8><title>NEX</title><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/pulse.css"><link rel="stylesheet" href="/flow.css"><link rel="stylesheet" href="/extend.css"><body></body>')}
  const file='.'+f;if(!/^\/(?:[a-z]+\.(js|css)|vendor\/supabase-js\.js)$/.test(f)||!fs.existsSync(file)){res.writeHead(404);return res.end()}
  if(f.endsWith('.css'))res.setHeader('content-type','text/css');fs.createReadStream(file).pipe(res)
  });await new Promise(r=>srv.listen(0,'127.0.0.1',r));

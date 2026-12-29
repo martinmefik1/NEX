@@ -754,7 +754,7 @@ function photoCaption(m){return m.media==='photo'&&(m.hidden_body||m.body)!=='Ф
 function content(m){
  if(m.single_view)return m.sender_id===user.id?'① Одноразовое фото':'<button class="nx-once" data-once>① Открыть один раз</button>';
  const text=m.hidden_body||m.body;
- const caption=photoCaption(m)?'<div class="photo-caption">'+rich(photoCaption(m))+'</div>':'';
+ const caption=photoCaption(m)&&m.body!=='Стикер'?'<div class="photo-caption">'+rich(photoCaption(m))+'</div>':'';
  if(m.live_geo)return '<a rel="noopener noreferrer" target="_blank" class="nx-location" data-live-geo="'+esc(m.id)+'">Геопозиция · 15 минут</a>';
  const html=m.media?mediaView(m)+caption:textMessage(text);
  if(!m.hidden_body||revealed.has(m.id))return html;
@@ -982,7 +982,7 @@ async function loadThread(step='refresh',target){
  const html=[...threadRows.values()].map(m=>{
   const own=m.sender_id===user.id,p=people.get(m.sender_id),read=seen&&seen>=m.created_at;
   const mark=own?'<svg class="receipt" aria-label="'+(read?'Прочитано':'Отправлено')+'" viewBox="0 0 24 16" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 8 4 4 10-10'+(read?'M10 10l2 2L22 2':'')+'"/></svg>':'';
-  return '<div data-message="'+esc(m.id)+'" class="private-msg '+(own?'out':'')+'"><div tabindex="0" class="private-bubble '+(!m.media&&isSticker(m.body)?'sticker-bubble':'')+'">'+(!own&&activeRoom?.kind==='group'?'<button type="button" class="bubble-sender" style="color:'+authorColor(m.sender_id)+'" data-view-user="'+esc(m.sender_id)+'">'+esc(p?.display_name||'Участник')+verified(p)+'</button>':'')+quote(m)+content(m)+'<div class="reactions"></div><time>'+(m.pinned_at?'📌 ':'')+(m.edited_at?'изменено · ':'')+esc(clock(m.created_at))+mark+'</time></div></div>'
+  return '<div data-message="'+esc(m.id)+'" class="private-msg '+(own?'out':'')+'"><div tabindex="0" class="private-bubble '+(m.media==='photo'&&m.body==='Стикер'?'sticker-bubble nx-photo-sticker':!m.media&&isSticker(m.body)?'sticker-bubble':'')+'">'+(!own&&activeRoom?.kind==='group'?'<button type="button" class="bubble-sender" style="color:'+authorColor(m.sender_id)+'" data-view-user="'+esc(m.sender_id)+'">'+esc(p?.display_name||'Участник')+verified(p)+'</button>':'')+quote(m)+content(m)+'<div class="reactions"></div><time>'+(m.pinned_at?'📌 ':'')+(m.edited_at?'изменено · ':'')+esc(clock(m.created_at))+mark+'</time></div></div>'
  }).join('')||'<div class="empty-search">'+(activeRoom?.kind==='channel'?'Публикаций пока нет':'Начните разговор')+'</div>';
  mergeThread(html);observeRead(c);paintSending();refreshGeo(sb);mountFiles();paintMarks();fetchMarks();hydrateContacts();
  if(follow){if(initial)tail.open();else tail.end()}else tail.restore();
@@ -1134,7 +1134,7 @@ $('#attach-btn').addEventListener('click',()=>{
   if(!c||!current(c))return;
   if(opt?.once){sendOnce(file,c);return}
   if(opt?.round)return upload(file,'round',c);
-  if(opt?.sticker){cutSticker(file).then(f=>upload(f,'photo',c,{caption:'Стикер'})).catch(()=>hint('Не удалось вырезать стикер'));return}
+  if(opt?.sticker){stickerPreview(file,c);return}
   if(how==='location')return shareLocation(sb,c,peer?.display_name||activeRoom?.title,()=>{if(current(c))loadThread('latest')},()=>current(c)&&unlocked);
   if(how==='image'&&!/^image\/(jpeg|png|gif|webp|avif)$/i.test(file.type)){
    postImage(file).then(src=>fetch(src)).then(res=>res.blob()).then(blob=>upload(blob,'photo',c,opt)).catch(()=>hint('Не удалось открыть фото. Выберите JPG или PNG.'));return
@@ -1446,6 +1446,23 @@ let currentPack=0;
 function closeStickers(){if(localAction==='sticker')signal(null);
  $('#sticker-panel').hidden=true;$('#sticker-panel').replaceChildren();$('.sticker-toggle').setAttribute('aria-expanded','false');
 }
+const stickerKey=()=> 'nex.my.stickers.'+user.id;
+function myStickers(){try{return JSON.parse(localStorage.getItem(stickerKey())||'[]').filter(s=>/^data:image\/png;base64,[a-z0-9+/=]+$/i.test(s))}catch{return []}}
+async function stickerPreview(file,c){
+ try{
+  const png=await cutSticker(file);if(!current(c))return;
+  const reader=new FileReader();reader.onload=()=>{
+   if(!current(c))return;
+   const d=popup('Стикер','<div class="nx-fields"><img alt="Вырезанный стикер" style="max-width:210px;max-height:225px;margin:auto"><p>Лучше всего получается на однотонном фоне. Стикер хранится в этом браузере.</p><button class="form-primary">Добавить и отправить</button></div>');
+   d.querySelector('img').src=reader.result;
+   d.querySelector('.form-primary').onclick=()=>{
+    if(!current(c))return;
+    try{localStorage.setItem(stickerKey(),JSON.stringify([reader.result,...myStickers().filter(x=>x!==reader.result)].slice(0,12)))}catch{hint('В браузере нет места для набора')}
+    d.close();upload(png,'photo',c,{caption:'Стикер'})
+   }
+  };reader.readAsDataURL(png)
+ }catch{hint('Попробуйте фото на однотонном фоне')}
+}
 function openStickers(p=currentPack){
  if(!unlocked||(!peer&&!activeRoom)||$('#private-compose').hidden||!packs[p])return;
  currentPack=p;signal('sticker');
@@ -1453,6 +1470,18 @@ function openStickers(p=currentPack){
  panel.innerHTML='<div class="pack-switch">'+packs.map((name,i)=>'<button type="button" data-nex="pack" data-pack="'+i+'" aria-pressed="'+(i===p)+'">'+name+'</button>').join('')+'<button type="button" data-nex="stickers" aria-label="Скрыть стикеры">×</button></div><div class="sticker-grid">'+poses.map((name,i)=>'<button type="button" data-nex="send-sticker" data-pose="'+i+'" aria-label="Отправить стикер '+name+'">'+stickerArt(p,i)+name+'</button>').join('')+'</div>';
  panel.hidden=false;panel.scrollTop=0;
  const row=panel.querySelector('.pack-switch'),chosen=row.querySelector('[aria-pressed=true]');
+ const mine=myStickers();
+ if(mine.length){
+  const button=document.createElement('button');button.textContent='Мои';button.type='button';row.prepend(button);
+  button.onclick=()=>{
+   const grid=panel.querySelector('.sticker-grid');grid.replaceChildren();chosen.setAttribute('aria-pressed','false');button.setAttribute('aria-pressed','true');
+   for(const src of mine){
+    const b=document.createElement('button'),img=new Image();img.src=src;img.alt='Мой стикер';img.style.width='64px';img.style.height='64px';img.style.objectFit='contain';b.append(img);grid.append(b);
+    b.oncontextmenu=e=>{e.preventDefault();if(confirm('Убрать из набора?')){localStorage.setItem(stickerKey(),JSON.stringify(myStickers().filter(x=>x!==src)));b.remove()}};
+    b.onclick=async()=>{const c=thread();closeStickers();upload(await (await fetch(src)).blob(),'photo',c,{caption:'Стикер'})}
+   }
+  }
+ }
  row.scrollLeft=chosen.offsetLeft-row.offsetLeft-(row.clientWidth-chosen.offsetWidth)/2;
  renewMotion(panel.querySelector('.sticker-grid'));$('.sticker-toggle').setAttribute('aria-expanded','true');
 }
@@ -1683,6 +1712,11 @@ async function reviewLogins(decision='list',sid=null){
  try{
   const {data,error}=await sb.rpc('nex_devices',{decision,sid});
   if(g!==generation||seq!==reviewSeq||!unlocked)return;
+  if(error?.code==='42501'&&error.message==='inactive session'){
+   const access=await sb.rpc('nex_access',{action:'status'});
+   if(g!==generation)return;
+   if(access.data?.waiting)return syncSession(await currentSession())
+  }
   if(data?.signedOut||error?.code==='42501'&&error.message==='inactive session'){
    await sb.auth.signOut({scope:'local'}).catch(()=>{});
    if(g===generation)await syncSession(null);
@@ -1843,6 +1877,10 @@ async function refreshRooms(){
 
 let pickedMembers=new Map(),roomDraft=null;
 const pathsSocial={
+ info:'M3 12a9 9 0 1 1 18 0 9 9 0 1 1-18 0M12 11v5m0-9v.3',
+ replace:'M4 8l4-4M4 8l4 4M4 8h14M20 16l-4 4m4-4-4-4m4 4H6',
+ second:'M3 12a9 9 0 1 1 18 0 9 9 0 1 1-18 0M12 6v6l4 3',
+ together:'M3 4h18v14H3zM10 8v6l5-3zM8 21h8',
  favorite:'M5 4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17l-7-5-7 5z',
  edit:'M4 20l5-1L21 7l-4-4L5 15zM14 6l4 4',copy:'M9 9h12v12H9zM5 15H3V3h12v2',
  forward:'M3 19q2-6 10-6v5l8-8-8-7v5Q3 8 3 19Z',reply:'M21 19q-2-6-10-6v5l-8-8 8-7v5q10 0 10 11Z',
@@ -2377,7 +2415,7 @@ window.addEventListener('nex:channel-open',event=>{
  }
  renderChats()
 });
-function clearChats(){stopSharing();sending.clear();resetStories();resetPersonal();profileStamp=0;forgetMedia();calls.stop();liveReady=false;endSpeech();storedOpens.clear();revealed.clear();resetFolders();onlinePeople.clear();onlineSeq++;visitSeq++;pushEndpoint=null;clearTimeout(presenceTimer);presenceTimer=null;prefsByThread.clear();shownProfile=null;profileRun++;feedRows=[];pickedMembers.clear();roomDraft=null;clearTimeout(storyTimer);leaveThread();personal=null;drafts.clear();closeStickers();searchSeq++;clearTimeout(searchTimer);directory.clear();$('#people-results').replaceChildren();
+function clearChats(){readSaved.clear();clearTimeout(readTimer);readPending.clear();stopSharing();sending.clear();resetStories();resetPersonal();profileStamp=0;forgetMedia();calls.stop();liveReady=false;endSpeech();storedOpens.clear();revealed.clear();resetFolders();onlinePeople.clear();onlineSeq++;visitSeq++;pushEndpoint=null;clearTimeout(presenceTimer);presenceTimer=null;prefsByThread.clear();shownProfile=null;profileRun++;feedRows=[];pickedMembers.clear();roomDraft=null;clearTimeout(storyTimer);leaveThread();personal=null;drafts.clear();closeStickers();searchSeq++;clearTimeout(searchTimer);directory.clear();$('#people-results').replaceChildren();
  previousDM=previousRooms='';
  peer=null;activeRoom=null;rooms=[];roomLast.clear();roomRefreshing=false;found=null;chats=[];lastRender='';refreshing=false;seenIncoming.clear();
  root.classList.remove('dm-mode','in-chat','service-mode');
@@ -2476,7 +2514,7 @@ async function syncSession(session){
     .on('postgres_changes',{event:'INSERT',schema:'public',table:'nex_room_messages'},p=>{if(g===generation){refreshRooms();onIncoming(p.new,'room')}})
     .on('postgres_changes',{event:'INSERT',schema:'public',table:'nex_room_members'},()=>{if(g===generation)refreshRooms()})
     .on('postgres_changes',{event:'UPDATE',schema:'public',table:'nex_room_members'},p=>{if(g===generation&&p.new?.is_admin!==p.old?.is_admin)refreshRooms()})
-    .on('postgres_changes',{event:'UPDATE',schema:'public',table:'nex_rooms'},()=>{if(g===generation)refreshRooms()})
+    .on('postgres_changes',{event:'UPDATE',schema:'public',table:'nex_rooms'},p=>{if(g===generation){refreshRooms();if(activeRoom&&p.new?.id===activeRoom.id)roomRules(activeRoom)}})
     .on('postgres_changes',{event:'*',schema:'public',table:'nex_official_posts'},()=>{if(g===generation)refreshOfficialPosts()})
     .on('postgres_changes',{event:'DELETE',schema:'public',table:'nex_messages'},p=>{if(g===generation)forgetMessage(p.old.id,false)})
     .on('postgres_changes',{event:'DELETE',schema:'public',table:'nex_room_messages'},p=>{if(g===generation)forgetMessage(p.old.id,true)})
@@ -3129,6 +3167,9 @@ async function plus(op,x={}){
 const safePreview=m=>preview(m)?.replace(/\|\|[\s\S]+?\|\|/g,'•••');
 const failure=e=>hint(errText(e));
 let readObserver,readTimer,readPending=new Map(),lastTouch;
+const readSaved=new Set();
+document.addEventListener('visibilitychange',()=>{if(thread()&&unlocked&&!document.hidden)observeRead(thread())});
+document.addEventListener('close',()=>{if(thread()&&unlocked&&watching(thread()))observeRead(thread())},true);
 function observeRead(c){
  readObserver?.disconnect();
  if(!window.IntersectionObserver||!c)return;
@@ -3141,14 +3182,17 @@ function observeRead(c){
  const flush=()=>{
   const keys=[...readPending.values()];readPending.clear();
   for(let i=0;i<keys.length;i+=150){
-   const filtered=keys.slice(i,i+150).filter(q=>q.c.t===c.t).map(q=>q.id);
-   if(filtered.length)plus('read',{...c,ids:filtered}).then(counts).catch(()=>{})
+   const batch=keys.slice(i,i+150);
+   for(const t of new Set(batch.map(q=>q.c.t))){
+    const items=batch.filter(q=>q.c.t===t),filtered=items.map(q=>q.id),g=generation;
+    plus('read',{...items[0].c,ids:filtered}).then(()=>{if(g===generation){for(const id of filtered)readSaved.add(id);if(readSaved.size>5000)readSaved.clear();counts()}}).catch(()=>{})
+   }
   }
  };
  readObserver=new IntersectionObserver(entries=>{
   if(!watching(c)||locked())return;
-  for(const a of entries)if(a.isIntersecting&&a.intersectionRatio>.08){
-   const id=a.target.dataset.message;if(!threadRows.has(id))continue;
+  for(const a of entries)if(a.isIntersecting&&(a.intersectionRatio>.08||a.intersectionRect.height>60)){
+   const id=a.target.dataset.message;if(!threadRows.has(id)||readSaved.has(id))continue;
    readPending.set(id,{c,id});readObserver.unobserve(a.target)
   }
   clearTimeout(readTimer);readTimer=setTimeout(flush,280)
@@ -3203,7 +3247,7 @@ listBox.addEventListener('click',async e=>{
   const b=e.target;b.disabled=true;const c=thread();
   try{
    const src=await plus('open',{...c,id:m.id});
-   if(!current(c)||locked())return;
+   if(!current(c)||locked()||document.hidden)return;
    b.textContent='Просмотрено';
    if(!safeAvatar({avatar_url:src}))return hint('Это фото уже открывали');
    const d=lightbox([src]);const clear=()=>{if(document.hidden||locked())d.close()};

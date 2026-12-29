@@ -2186,7 +2186,7 @@ function forward(m,card=null){
   refreshRooms();refresh();
   if(!btn.isConnected)return;
   if(failed){btn.disabled=false;update();error('Не отправлено в чаты · '+failed+'. Повторить можно только для них.')}
-  else{dialog.close();hint(card?'Профиль отправлен':'Сообщение переслано')}
+  else{dialog.close();if(card)notice('NEX','Профиль отправлен',null,{quiet:true});else hint('Сообщение переслано')}
  }
 }
 function menuItem([key,label]){return '<button type="button" data-cmd="'+key+'">'+glyph(key)+'<span>'+esc(label)+'</span></button>'}

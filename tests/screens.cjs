@@ -28,7 +28,7 @@ openPeer(partner);
 window.testRecovery=recoveryPanel;
 window.uploads=[];
 sb.storage={from:()=>({upload:async(path,blob)=>{window.lastUpload=blob;window.uploads.push({type:blob.type,size:blob.size});return {}}})};
-window.sent=[];
+window.rich17=rich;window.theme17=()=>themeEditor(marks);window.apps17=()=>services({sb,user,plus,people:()=>[partner]});window.sent=[];
 sb.auth={mfa:{listFactors:async()=>({data:{totp:[]}})}};
 const savedQA=[];
 window.seenQA=[];
@@ -227,6 +227,22 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
   console.log('WebKit mobile widths, avatar centering, media sheet, toast expiry, devices, custom color, language and theme passed');
   await b.close();return
  }
+ const links=await page.evaluate(()=>{
+  const t=document.createElement('div');t.innerHTML=window.rich17('Сайт https://example.com/a?q=1&b=2. ||тест|| <img onerror=alert()> javascript:alert(1) http://example.com, www.example.com');
+  return [t.querySelectorAll('a').length,t.querySelectorAll('[data-risk]').length,t.querySelector('a').href,t.querySelectorAll('img').length,t.querySelector('.nx-spoiler').textContent]
+ });
+ assert.deepEqual(links,[3,1,'https://example.com/a?q=1&b=2',0,'тест']);
+ await page.evaluate(()=>window.theme17());
+ await page.locator('.nx-fields [name=reaction]').selectOption('🔥');
+ await page.locator('.pulse-dialog .dismiss').last().click();
+ await page.evaluate(()=>window.apps17());
+ assert.equal(await page.locator('.nx-app button').count(),9);
+ await page.locator('.nx-app button').last().click();
+ await page.locator('.nx-fields input[type=number]').nth(0).fill('1200');
+ await page.locator('.nx-fields input[type=number]').nth(1).fill('3');
+ assert((await page.locator('.nx-fields').last().textContent()).includes('400.00'));
+ await page.evaluate(()=>document.querySelectorAll('.pulse-dialog').forEach(el=>el.close()));
+ console.log('NEX 17 clickable URLs, unsafe markup, spoilers, reaction settings and mini app passed');
  await page.waitForSelector('.wave-toggle');
  assert.match(await page.evaluate(()=>window.checkVisitQA(60)),/1 час назад/);
  assert.match(await page.evaluate(()=>window.checkVisitQA(5)),/5 минут назад/);

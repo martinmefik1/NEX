@@ -21,3 +21,5 @@ dialog.in-call.nx-folded[open]{position:fixed!important;inset:calc(5px + env(saf
 @keyframes nx-wall{0%{background-position:0 0}100%{background-position:100% 90%}}
 @media(prefers-reduced-motion:no-preference){body.nx-animated #private-scroll{background-image:radial-gradient(circle at 30% 42%,#556cdd48,transparent 46%),radial-gradient(circle at 73% 80%,#60dbb637,transparent 38%);background-size:190% 180%;animation:nx-wall 18s ease-in-out infinite alternate}}
 @media(prefers-reduced-motion:reduce){.nx-flight .private-bubble{animation:none}}
+.in-call.has-picture .call-line{top:calc(58px + env(safe-area-inset-top))}
+.nx-call-top{max-width:100%}.nx-call-top button{touch-action:manipulation}.nx-call-top [data-accept]{background:#126438}

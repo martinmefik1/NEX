@@ -4,6 +4,7 @@ const fs=require('node:fs');
 module.exports=async function personal(browser,mobile){
  const page=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1320,height:840},isMobile:mobile,hasTouch:mobile,serviceWorkers:'block'});
  const errors=[];
+ page.on('console',m=>{if(m.text().startsWith('QA '))console.log(m.text().slice(0,200))});
  page.on('pageerror',err=>{errors.push(err.message);console.error(err.stack?.slice(0,320))});
  page.setDefaultTimeout(4600);
  await page.route('**/*',r=>{
@@ -15,6 +16,9 @@ module.exports=async function personal(browser,mobile){
   return r.fulfill({path:file})
  });
  await page.addInitScript(()=>{
+  document.addEventListener('change',e=>{if(e.target.type==='file')console.log('QA input',e.target.files?.[0]?.type,e.target.files?.[0]?.size)},true);
+  document.addEventListener('error',e=>{if(e.target.tagName==='IMG')console.log('QA image error',e.target.src.slice(0,16))},true);
+  new MutationObserver(()=>{const msg=document.querySelector('#float-hint');if(msg&&!msg.dataset.qa){msg.dataset.qa=1;console.log('QA hint',msg.textContent)}}).observe(document,{subtree:true,childList:true});
   localStorage.setItem('nex.seen.update','never');localStorage.setItem('nex.storage.choice.1','required')
  });
  const click=s=>page.click(s),wait=s=>page.waitForSelector(s),el=s=>page.locator(s);
@@ -70,7 +74,8 @@ module.exports=async function personal(browser,mobile){
   await click('#saved-thread .saved-icon');
   const pick=async selector=>{
    await click(selector);
-   await el('[data-pick=image] input').setInputFiles('icons/icon-192.png');
+   const [picker]=await Promise.all([page.waitForEvent('filechooser'),mobile?el('[data-pick=image] input').tap():el('[data-pick=image] input').click()]);
+   await picker.setFiles({name:'profile.png',mimeType:'image/png',buffer:fs.readFileSync('icons/icon-192.png')});
    await click('.picker-buttons .form-primary:enabled')
   };
   await pick('.picture-options section:first-child .setting-row');
@@ -94,6 +99,22 @@ module.exports=async function personal(browser,mobile){
   }
   await page.evaluate(()=>{window.online=false;signals.nex_presence_events({})});
   await page.waitForFunction(()=>!document.querySelector('#peer-avatar.present'));
+  if(mobile)await click('#private-workspace .back');
+  await click('.mobile-nav [data-action=settings]');
+  await click('#settings-panel [data-nex=edit-profile]');
+  await click('[data-photo-for=avatar]');
+  const file=await page.evaluate(()=>{
+   const c=document.createElement('canvas');c.width=c.height=1240;
+   const ctx=c.getContext('2d');ctx.fillStyle='navy';ctx.fillRect(0,0,c.width,c.height);
+   ctx.fillStyle='white';ctx.font='90px sans-serif';ctx.fillText('NEX',460,610);
+   return c.toDataURL('image/jpeg').split(',')[1]
+  });
+  await el('[data-pick=image] input').setInputFiles({name:'profile.jpg',mimeType:'image/jpeg',buffer:Buffer.from(file,'base64')});
+  await click('.picker-buttons .form-primary:enabled');
+  await page.waitForFunction(()=>!!document.querySelector('#nex-profile').fullAvatar);
+  await click('#nex-profile [type=submit]');
+  await click('.profile-hero .profile-avatar img');
+  await page.waitForFunction(()=>document.querySelector('.enlarged img')?.naturalWidth>1000);
   assert(!errors.length,errors.join(', '));
   console.log('Independent icon and wallpaper, online and offline events, stable header OK',mobile)
  }catch(e){console.error((await page.locator('body').innerText()).slice(0,480));throw e}

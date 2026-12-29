@@ -460,7 +460,7 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
   await page.locator('[data-dest]').first().click();
   if(hide)await page.locator('#hide-author').check();
   await page.locator('#forward-send').click();
-  assert.equal(await page.evaluate(()=>window.sent.at(-1).forward_ref),hide?undefined:'m3');
+  assert.equal(await page.evaluate(()=>window.sent.at(-1).forward_ref),'m3');assert.equal(await page.evaluate(()=>!!window.sent.at(-1).anonymous_forward),hide);
  }
  console.log('Forward with and without original identity passed');
  await page.locator('[data-nex=back]').click();

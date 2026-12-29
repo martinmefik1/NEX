@@ -13,7 +13,7 @@ const modules=new WeakMap();
 export async function prepareRelay(ctx){
  if(!ctx?.audioWorklet)throw Error('audio worklet unavailable');
  if(!modules.has(ctx)){
-  const promise=ctx.audioWorklet.addModule(new URL('./pcm.js?v=161',import.meta.url));
+  const promise=ctx.audioWorklet.addModule(new URL('./pcm.js?v=170',import.meta.url));
   modules.set(ctx,promise);promise.catch(()=>modules.delete(ctx))
  }
  return modules.get(ctx)
@@ -36,10 +36,11 @@ export async function makeSource(stream,ctx){
  }
  source.connect(proc);proc.connect(sink);
  let v,canvas,cameraRevision=0,stale=0,last=new Uint8Array(),size=480,quality=.64;
- if(stream.getVideoTracks().length){
+ function setVideo(){
   v=document.createElement('video');v.muted=v.playsInline=v.autoplay=true;v.srcObject=stream;v.play().catch(()=>{});
   canvas=document.createElement('canvas')
  }
+ if(stream.getVideoTracks().length)setVideo();
  function snapshot(){
   if(!v||!stream.getVideoTracks()[0]?.enabled||v.readyState<2||!v.videoWidth){last=new Uint8Array();return last}
   if(drawing||performance.now()-stale<95)return last;
@@ -62,7 +63,7 @@ export async function makeSource(stream,ctx){
  }
  return {
   resetCamera(){
-   if(closed||!v)return;
+   if(!v&&!closed&&stream.getVideoTracks().length)setVideo();if(closed||!v)return;
    cameraRevision++;last=new Uint8Array();
    v.pause();v.srcObject=null;
    if(stream.getVideoTracks()[0]?.enabled){v.srcObject=stream;v.play().catch(()=>{})}

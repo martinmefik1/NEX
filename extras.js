@@ -1,4 +1,4 @@
-import {flow} from './flow.js?v=161';
+import {flow} from './flow.js?v=170';
 const defaultPrefs={sound:true,vibrate:true,popups:true,preview:true};
 export function notificationPrefs(){
  try{return {...defaultPrefs,...JSON.parse(localStorage.getItem('nex.notifications.v1')||'{}')}}catch{return {...defaultPrefs}}
@@ -32,7 +32,7 @@ function releaseSound(){
   if(!document.querySelector('.in-call[open]')&&context?.state==='running')context.suspend().catch(()=>{})
  },650)
 }
-export async function playTone(inside=false){
+export async function playTone(inside=false,tone=0){
  const prefs=notificationPrefs();
  if(prefs.vibrate&&!document.hidden)try{navigator.vibrate?.(inside?[28]:[70,50,90])}catch{}
  if(!flow.volume||!prefs.sound||inside&&!flow.sounds)return false;
@@ -41,7 +41,7 @@ export async function playTone(inside=false){
   if(ac.state!=='running')await Promise.race([ac.resume(),new Promise(done=>setTimeout(done,500))]);
   if(ac.state!=='running')return false;
   const now=ac.currentTime+.012;
-  for(const [i,f] of (inside?[587.33]:[659.25,880]).entries()){
+  for(const [i,f] of ([[0],[890],[780,1030],[392,494]][tone||0]?.[0]?[[],[890],[780,1030],[392,494]][tone]:inside?[587.33]:[659.25,880]).entries()){
    const osc=ac.createOscillator(),gain=ac.createGain(),t=now+.085*i;
    osc.type='sine';osc.frequency.setValueAtTime(f,t);osc.frequency.exponentialRampToValueAtTime(f*.985,t+.2);
    gain.gain.setValueAtTime(.001,t);gain.gain.exponentialRampToValueAtTime((inside?.064:.12)*(flow.volume/62),t+.009);
@@ -51,16 +51,21 @@ export async function playTone(inside=false){
 }
 let noticeTimer;
 export function notice(title,body,action=null,{quiet=false,kind='message'}={}){
- const el=document.querySelector('#nex-notice');if(!el)return;el.dataset.kind=kind;
+ const el=document.querySelector('#nex-notice');if(!el)return;el.dataset.kind=kind;el.querySelector('.nx-quick')?.remove();delete el.dataset.target;
  const name=el.querySelector('.notice-name'),text=el.querySelector('.notice-text'),avatar=el.querySelector('.notice-avatar'),main=el.querySelector('.notice-main');
  name.textContent=title;text.textContent=body;avatar.textContent=String(title||'N').trim().slice(0,1).toUpperCase();
  main.onclick=()=>{el.hidden=true;action?.()};el.querySelector('.notice-close').onclick=()=>{el.hidden=true};
  clearTimeout(noticeTimer);el.hidden=false;noticeTimer=setTimeout(()=>{el.hidden=true},5500);
  if(!quiet)playTone();
 }
-export function incoming(title,body,action){
- const p=notificationPrefs();if(p.popups)notice(title,p.preview?body:'Новое сообщение',action);
- else playTone();
+export function incoming(title,body,action,tone=0,reply,target){
+ const p=notificationPrefs();playTone(false,tone);
+ if(!p.popups)return;
+ const el=document.querySelector('#nex-notice');
+ const count=el&&!el.hidden&&el.dataset.target===target?Number(el.dataset.count||1)+1:1;
+ notice(title+(count>1?' · '+count:''),p.preview?body:'Новое сообщение',action,{quiet:true});
+ if(!el)return;el.dataset.target=target;el.dataset.count=count;
+ if(reply){const b=document.createElement('button');b.textContent='Ответить';b.className='nx-quick';b.onclick=()=>{el.hidden=true;reply()};el.append(b)}
 }
 export function pushSupported(){return 'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window}
 export async function activeSubscription(){if(!pushSupported())return null;const reg=await navigator.serviceWorker.getRegistration();return reg?.pushManager.getSubscription()||null}
@@ -83,7 +88,7 @@ export async function syncPushPrefs(call,prefs){
 }
 export function randomHex(n){return Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>x.toString(16).padStart(2,'0')).join('')}
 export async function qrImage(value){
- const lib=await import('./vendor/qr.js?v=161');
+ const lib=await import('./vendor/qr.js?v=170');
  const q=lib.default||lib;
  return q.toDataURL(value,{width:240,margin:2,errorCorrectionLevel:'M',color:{dark:'#111827',light:'#ffffff'}});
 }

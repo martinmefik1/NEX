@@ -7,9 +7,8 @@ module.exports=async function personal(browser,mobile){
  page.on('console',m=>{if(m.text().startsWith('QA '))console.log(m.text().slice(0,200))});
  page.on('pageerror',err=>{errors.push(err.message);console.error(err.stack?.slice(0,320))});
  page.setDefaultTimeout(4600);
- await page.route('**/*',r=>{
+ await page.route(/^https?:/,r=>{
   const u=new URL(r.request().url());
-  if(u.protocol==='blob:'||u.protocol==='data:')return r.continue();
   if(u.origin!=='https://nex.invalid')return r.abort();
   const file=u.pathname.slice(1)||'index.html';
   if(file==='vendor/supabase-js.js')return r.fulfill({contentType:'text/javascript',body:fs.readFileSync('tests/mock-session.mjs','utf8')});

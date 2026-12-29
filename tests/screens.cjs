@@ -134,7 +134,7 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  page.on('pageerror',e=>{errors.push(e.message);console.error(e.message,e.stack?.slice(0,280))});
  await page.addInitScript(()=>localStorage.setItem('nex.storage.choice.1','required'));
  let guest=false;
- await page.route('**/*',async r=>{
+ await page.route(/^https?:/,async r=>{
   const u=new URL(r.request().url());
   if(u.href==='https://cdn.jsdelivr.net/npm/qrcode@1.5.4/+esm')return r.fulfill({contentType:'text/javascript',body:qrBundle,headers:{'Access-Control-Allow-Origin':'*'}});
   if(guest&&u.pathname.includes('supabase-js')){

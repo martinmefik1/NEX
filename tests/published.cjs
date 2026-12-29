@@ -24,7 +24,7 @@ module.exports=async function checkPages(browser){
   await page.waitForSelector('[data-nex=login]',{state:'visible',timeout:3000});
   console.log('Published sign-in and signup visible, service and news separate');
   const release=version.replaceAll('.','').replace(/^0/,'');
-  const files=['index.html','personal.js','history.js','network.js','pulse.js','calls.js','relay.js','app.js','messenger.js','flow.css','flow.js','extras.js','speech.js','capture.js','sw.js'];
+  const files=['index.html','personal.js','news.js','history.js','network.js','pulse.js','calls.js','relay.js','app.js','messenger.js','flow.css','flow.js','extras.js','speech.js','capture.js','sw.js'];
   for(const name of files){
    const url=name==='index.html'?root:root+name+(name==='sw.js'?'':'?v='+release);
    const asset=await page.request.get(url,{timeout:15000});
@@ -34,14 +34,19 @@ module.exports=async function checkPages(browser){
   console.log('Published bytes match all',files.length,'release files');
   await page.waitForFunction(()=>navigator.serviceWorker?.controller?.state==='activated',null,{timeout:22000});
   const cached=await page.evaluate(async key=>(await (await caches.open(key)).keys()).length,'nex-shell-v'+release);
-  assert(cached>=33,'Missing offline assets');
+  assert(cached>=34,'Missing offline assets');
   const offlineHistory=await page.evaluate(async v=>{
    const cache=await caches.open('nex-shell-v'+v);
    const data=await cache.match('./history.js?v='+v);
    return data?.text()
   },release);
   assert.equal(offlineHistory,fs.readFileSync('history.js','utf8'),'Offline history module');
-  console.log('Offline history module matches this release');
+  const offlinePersonal=await page.evaluate(async v=>{
+   const cache=await caches.open('nex-shell-v'+v);
+   return (await cache.match('./personal.js?v='+v))?.text()
+  },release);
+  assert.equal(offlinePersonal,fs.readFileSync('personal.js','utf8'),'Offline personal chats module');
+  console.log('Offline history and personal chats match this release');
   assert.deepEqual(pageErrors,[]);
   console.log('Live PWA ready with',cached,'cached assets and no page errors');
  } finally {await page.close()}

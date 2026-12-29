@@ -78,7 +78,7 @@ function setAccess(allowed){
  unlocked=allowed;
  root.hidden=!allowed;root.inert=!allowed;
  gate.hidden=allowed;
- if(!allowed){$('#stories-bar').template='';$('#stories-bar').replaceChildren();$('#stories-bar').onclick=null;$('#account-btn').textContent='Профиль';storySeq++;
+ if(!allowed){window.dispatchEvent(new Event('nex:session-reset'));for(const d of document.querySelectorAll('dialog.pulse-dialog[open]:not(.in-call)'))d.close();$('#stories-bar').template='';$('#stories-bar').replaceChildren();$('#stories-bar').onclick=null;$('#account-btn').textContent='Профиль';storySeq++;
    closePicker();clearStory();
    for(const k of ['profileName','profileId','profileAvatar','profileColor','profileOfficial','officialPublisher'])delete root.dataset[k];
    $('#nex-notice').hidden=true;photoCache.clear();replacePosts([]);officialSnapshot='';officialReady=false;officialRevision++;window.dispatchEvent(new CustomEvent('nex:channel-update',{detail:{state:'loading'}}));
@@ -1341,7 +1341,7 @@ async function deliver(entry){
   setTimeout(()=>{if(sending.get(msg.id)===entry){sending.delete(msg.id);if(current(c))paintSending()}},45000)
  }catch(err){
   if(g!==generation)return;
-  entry.error=true;paintSending();hint(errText(err))
+  entry.error=true;paintSending();hint(errText(err));if(c.k==='room'&&current(c))roomRules(activeRoom)
  }finally{entry.busy=false}
 }
 function queueText(form){
@@ -2484,7 +2484,7 @@ async function syncSession(session){
   $('#gate-content').textContent='';setAccess(true);window.dispatchEvent(new Event('nex:restore-section'));
   if(!matchMedia('(max-width:700px)').matches)root.classList.add('in-chat');
   $('#account-btn').innerHTML=avatar(profile)+'<span>'+esc('@'+profile.username)+'</span>'+verified(profile);loadStories();root.dataset.profileName=profile.display_name;root.dataset.profileId='@'+profile.username;root.dataset.profileAvatar=safeAvatar(profile);root.dataset.profileColor=avatarColor(profile);root.dataset.profileOfficial=String(profile.is_official===true);root.dataset.officialPublisher=String(canPublish());
-  label('Подключено к NEX');renderChats();
+  label('Подключено к NEX');renderChats();syncNotices();
   const id=user.id;let connectedOnce=false;
   personal=personalChats({db:sb,actor:id,valid:()=>g===generation&&unlocked,refresh:repaintPersonal,
    encodeAvatar,postImage,preview,fullDate,jump:async(k,t,mid)=>{
@@ -3204,6 +3204,18 @@ function showPeople(title,rows){
  popup(title+' · '+rows.length,'<div class="nx-fields">'+(rows.map(r=>'<p>'+esc(r.name)+' · '+esc(new Date(r.stamp).toLocaleString('ru-RU'))+'</p>').join('')||'<p>Отметок пока нет</p>')+'</div>')
 }
 function receipts(m){plus('receipts',{...thread(),id:m.id}).then(a=>showPeople('Прочитали',a)).catch(failure)}
+async function syncNotices(){
+ if(!unlocked||!user||document.hidden)return;
+ try{
+  const actor=user.id,reg=await navigator.serviceWorker?.getRegistration?.();
+  const notes=(await reg?.getNotifications?.())?.filter(n=>/^(room|dm):[0-9a-f-]{36}$/i.test(n.data?.target||''))||[];
+  if(!notes.length)return;
+  const {data}=await sb.from('nex_reads').select('kind,target,seen').eq('reader',actor).in('target',notes.map(n=>n.data.target.split(':')[1]));
+  if(!data||actor!==user?.id)return;
+  for(const n of notes)if(data.some(row=>row.kind+':'+row.target===n.data.target&&Date.parse(row.seen)>=n.timestamp))n.close()
+ }catch{}
+}
+document.addEventListener('visibilitychange',syncNotices);
 function clearNotices(target){
  const el=$('#nex-notice');if(el?.dataset.target===target)el.hidden=true;
  navigator.serviceWorker?.getRegistration?.().then(r=>r?.getNotifications?.()).then(a=>a?.forEach(n=>{if(n.data?.target===target)n.close()})).catch(()=>{})
@@ -3286,6 +3298,7 @@ async function roomRules(room){
  const must=r.rules&&!r.accepted&&r.owner_id!==user.id;
  const tag='nex.welcome.'+user.id+'.'+r.id;
  const quiet=Date.parse(r.quiet_until)>Date.now();
+ if(quiet)setTimeout(()=>{if(activeRoom?.id===r.id)roomRules(activeRoom)},Math.min(2147483000,Date.parse(r.quiet_until)-Date.now()+500));
  if(!must&&!quiet&&(!r.welcome||localStorage.getItem(tag)===r.welcome))return;
  const el=document.createElement('button');el.id='nx-welcome';
  el.textContent=quiet?'Нельзя писать до '+fullDate(r.quiet_until):must?'Ознакомьтесь с правилами · Принять':r.welcome+'  ×';

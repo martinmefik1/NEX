@@ -18,7 +18,7 @@ self.addEventListener('message',e=>{
 self.addEventListener('push',e=>{
  let data={};try{data=e.data?.json()||{}}catch{}
  const title=typeof data.title==='string'?data.title:'NEX';
- const body=typeof data.body==='string'?data.body:'Новое сообщение';
+ const body=typeof data.body==='string'?data.body.replace(/\|\|[\s\S]*?(\|\||$)/g,'•••'):'Новое сообщение';
  const target=/^(dm|room):[a-f0-9-]{36}$/i.test(data.target||'')?data.target:'';
  e.waitUntil((async()=>{
  const tabs=await self.clients.matchAll({type:'window',includeUncontrolled:true});

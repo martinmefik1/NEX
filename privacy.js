@@ -48,7 +48,7 @@ function unlock(){
 }
 export function lockSettings(){
  const exists=!!read();
- const d=popup('Код-пароль','<form class="nx-fields"><p>Блокирует NEX в этом браузере при открытии и через минуту в фоне. Код не шифрует переписку. Если забудете его, потребуется очистить данные сайта и войти снова.</p>'+
+ const d=popup('Код-пароль','<form class="nx-fields"><p>Блокирует NEX в этом браузере при открытии и при бездействии. В фоне по умолчанию блокируется через минуту. Интервал можно изменить в проверке безопасности. Код не шифрует переписку. Если забудете его, потребуется очистить данные сайта и войти снова.</p>'+
  (exists?field('pin','Текущий код'):'')+field('next','Новый код · от 6 до 12 цифр')+field('again','Повторите код')+
  '<span role="alert"></span><button class="form-primary">'+(exists?'Изменить код':'Включить')+'</button>'+
  (exists?'<button name="remove" formnovalidate class="form-alt danger">Отключить код</button><button type="button" class="form-alt">Заблокировать сейчас</button>':'')+'</form>');
@@ -69,13 +69,13 @@ export function lockSettings(){
 }
 window.addEventListener('storage',e=>{if(e.key===key||!e.key){if(!read())unlock();else if(!e.oldValue||JSON.parse(e.oldValue).hash!==read().hash)lock()}});
 document.addEventListener('visibilitychange',()=>{
- if(document.hidden){away=Date.now();setTimeout(()=>{if(document.hidden&&Date.now()-away>=60000)lock()},60100)}
- else{if(away&&Date.now()-away>=60000)lock();away=0}
+ if(document.hidden){away=Date.now();setTimeout(()=>{if(document.hidden&&Date.now()-away>=(idleTime()||60000))lock()},(idleTime()||60000)+100)}
+ else{if(away&&Date.now()-away>=(idleTime()||60000))lock();away=0}
 });
 if(read()){protectPush(true);lock()}
 
 let lastAction=Date.now(),openFor='';
-const idleTime=()=>Number(localStorage.getItem('nex.idle17')||0)*60000;
+function idleTime(){try{return Number(localStorage.getItem('nex.idle17')||0)*60000}catch{return 0}}
 for(const name of ['pointerdown','keydown','wheel','touchmove'])window.addEventListener(name,()=>lastAction=Date.now(),{passive:true,capture:true});
 setInterval(()=>{if(idleTime()&&Date.now()-lastAction>idleTime()&&!shield)lock()},5000);
 function cover(){
@@ -85,6 +85,7 @@ function cover(){
 }
 document.addEventListener('visibilitychange',cover);
 window.addEventListener('nex:locked',()=>{openFor='';window.dispatchEvent(new Event('nex:relock-vault'))});
+window.addEventListener('nex:session-reset',()=>openFor='');
 const vaultKey=id=>'nex.vault17.'+id;
 const vaultData=id=>{try{return JSON.parse(localStorage.getItem(vaultKey(id)))}catch{return null}};
 export const hiddenChat=(uid,t)=>uid&&openFor!==uid&&vaultData(uid)?.items?.includes(t);

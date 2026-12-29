@@ -487,7 +487,7 @@ async function negotiate(s,e,l){
   };
   pc.onconnectionstatechange=pc.oniceconnectionstatechange=change;
   for(const t of s.stream.getTracks())pc.addTrack(t,s.stream);
-  if(!s.video)pc.addTransceiver?.('video',{direction:'sendrecv',streams:[s.stream]});
+  if(!s.video&&uid===l.a)pc.addTransceiver?.('video',{direction:'sendrecv',streams:[s.stream]});
   if(uid===l.a){
    await pc.setLocalDescription(await pc.createOffer());
    await signal(s,e,'offer',{sdp:pc.localDescription.sdp})
@@ -497,6 +497,10 @@ async function negotiate(s,e,l){
  if(!pc.remoteDescription){
   if(uid===l.b&&l.offer){
    await pc.setRemoteDescription({type:'offer',sdp:l.offer});
+   if(!s.video){
+    const future=pc.getTransceivers().find(t=>t.receiver.track.kind==='video'&&t.mid!==null);
+    if(future){future.direction='sendrecv';future.sender.setStreams?.(s.stream)}
+   }
    await pc.setLocalDescription(await pc.createAnswer());
    await signal(s,e,'answer',{sdp:pc.localDescription.sdp})
   }else if(uid===l.a&&l.answer)await pc.setRemoteDescription({type:'answer',sdp:l.answer})
@@ -566,7 +570,7 @@ async function join(s){
    const track=fresh.getVideoTracks()[0];
    try{
     for(const e of s.edges.values())if(!e.via){
-     const tx=e.pc.getTransceivers().find(t=>t.receiver.track.kind==='video');
+     const tx=e.pc.getTransceivers().find(t=>t.receiver.track.kind==='video'&&t.currentDirection==='sendrecv');
      if(!tx)throw Error();await tx.sender.replaceTrack(track)
     }
     if(s!==active){stop(fresh);return}

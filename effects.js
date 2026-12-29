@@ -23,11 +23,13 @@ export function processor(){
 }
 export function cameraTools(view,flip,track,kind,hint){
  const box=document.createElement('div'),abort=new AbortController(),signal=abort.signal;
- box.className='nx-camera';box.innerHTML='<button type="button">Свет</button><button type="button" aria-pressed="false">Размытие краёв</button><select aria-label="Цвет кадра"><option value="none">Оригинал</option><option value="contrast(1.18) saturate(1.3)">Ярче</option><option value="sepia(.45)">Тепло</option><option value="grayscale(1)">Ч/б</option><option value="hue-rotate(35deg)">Оттенок</option></select>';
+ box.className='nx-camera';box.innerHTML='<button type="button">Свет</button><button type="button" aria-pressed="false">Размытие краёв</button><select aria-label="Цвет кадра"><option value="none">Оригинал</option><option value="contrast(1.18) saturate(1.3)">Ярче</option><option value="sepia(.45)">Тепло</option><option value="grayscale(1)">Ч/б</option><option value="hue-rotate(35deg)">Оттенок</option><option value="glasses">Маска · очки</option><option value="crown">Маска · корона</option></select>';
  view.parentElement.append(box);const [light,blur,choice]=box.children;
  let zoom=1,start,base,last=0;
  const opt={blur:kind==='round'&&localStorage.getItem('nex.clipBlur')==='1'};
- const sync=()=>{blur.setAttribute('aria-pressed',String(opt.blur));light.hidden=!track()?.getCapabilities?.().torch;view.style.filter=choice.value};
+ const overlay=document.createElement('span');overlay.className='nx-mask';surfaceForMask().append(overlay);
+ function surfaceForMask(){return view.parentElement}
+ const sync=()=>{overlay.textContent=choice.value==='glasses'?'🕶️':choice.value==='crown'?'👑':'';overlay.style.top=choice.value==='glasses'?'45%':'26%';blur.setAttribute('aria-pressed',String(opt.blur));light.hidden=!track()?.getCapabilities?.().torch;view.style.filter=overlay.textContent?'none':choice.value};
  blur.onclick=async()=>{opt.blur=!opt.blur;
   const t=track();if(t?.getCapabilities?.().backgroundBlur?.includes?.(true)){
    try{await t.applyConstraints({advanced:[{backgroundBlur:opt.blur}]})}catch{}
@@ -45,7 +47,10 @@ export function cameraTools(view,flip,track,kind,hint){
  surface.addEventListener('dblclick',e=>{if(!e.target.closest('button,select,input')&&matchMedia('(pointer:fine)').matches)flip.click()},{signal});
  surface.addEventListener('touchmove',e=>{if(start&&e.touches.length===2){e.preventDefault();zoom=Math.max(1,Math.min(4,base*distance(e.touches)/start));view.style.scale=zoom}},{passive:false,signal});
  const effect=processor();sync();
- return {sync,draw(ctx,source){if(!opt.blur&&zoom===1&&choice.value==='none')source(ctx);else effect(ctx,source,opt.blur?'blur':'',choice.value,zoom)},close(){abort.abort();view.style.scale='';view.style.filter='';box.remove()}}
+ return {sync,draw(ctx,source){if(!opt.blur&&zoom===1&&choice.value==='none')source(ctx);else effect(ctx,source,opt.blur?'blur':'',overlay.textContent?'none':choice.value,zoom);
+  if(overlay.textContent){
+   const {width:w,height:h}=ctx.canvas;ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=Math.round(.32*w)+'px system-ui';ctx.fillText(overlay.textContent,w/2,h*(choice.value==='glasses'?.45:.26));ctx.restore()
+  }},close(){abort.abort();view.style.scale='';view.style.filter='';box.remove();overlay.remove()}}
 }
 export async function videoFX(s,mode){
  const input=s.rawVideo||s.stream.getVideoTracks()[0];if(!input)return;

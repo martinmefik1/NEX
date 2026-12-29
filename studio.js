@@ -1,6 +1,7 @@
 import {popup,lightbox} from './pulse.js?v=170';
 import {hint} from './capture.js?v=170';
 const escape=s=>String(s??'').replace(/[<>"'&]/g,c=>'&#'+c.charCodeAt(0)+';');
+const emphasis=s=>escape(s).replace(/(^|\s)(@(?:все|all|[a-z0-9_]{3,24}))(?=\s|$|[.,!?:])/gi,'$1<strong class="nx-mention">$2</strong>');
 export function rich(s){
  const parts=String(s??'').split(/(\|\|[\s\S]+?\|\|)/g);
  return parts.map((p,i)=>{
@@ -8,7 +9,7 @@ export function rich(s){
   const re=/(?:https?:\/\/|www\.)[^\s<>"'«»]+|(?<![@\w.-])(?:[a-zа-яё0-9-]+\.)+(?:ru|com|net|рф|org|io|me|app|su|pro|рф|info|dev|site|online|xyz|moscow|by|kz|tv|gg|cloud)(?![\w-])(?:[/?#][^\s<>"'«»]*)?|\[\d{1,3}:[0-5]\d\]/giu;
   let out='',start=0;
   for(const a of p.matchAll(re)){
-   out+=escape(p.slice(start,a.index));let url=a[0];start=a.index+url.length;
+   out+=emphasis(p.slice(start,a.index));let url=a[0];start=a.index+url.length;
    if(url[0]==='['){const [m,sec]=url.slice(1,-1).split(':');out+='<button class="nx-time" data-second="'+(60*m+Number(sec))+'">'+url+'</button>';continue}
    url=url.replace(/[.,!?;:…\]}]+$/u,'');
    while(url.endsWith(')')&&url.split(')').length>url.split('(').length)url=url.slice(0,-1);
@@ -20,7 +21,7 @@ export function rich(s){
    }catch{out+=escape(url)}
    out+=escape(a[0].slice(url.length))
   }
-  return out+escape(p.slice(start))
+  return out+emphasis(p.slice(start))
  }).join('')
 }
 document.addEventListener('click',e=>{
@@ -56,7 +57,7 @@ function zip(files){
 export function album(first,src,load,caption){
  let items=[first],current=first,seq=0;
  const d=lightbox([src]),img=d.querySelector('img'),bar=d.querySelector('.enlarged div'),selected=new Map();
- const [prev,next]=bar.querySelectorAll('button'),controls=document.createElement('div');controls.className='nx-toolbar';
+ const [prev,next]=bar.querySelectorAll('button'),controls=document.createElement('div');controls.className='nx-toolbar';d.classList.add('nx-album');
  controls.innerHTML='<button>Выбрать</button><button>Скачать</button>';d.querySelector('header').prepend(controls);
  const [pick,download]=controls.children;
  const desc=document.createElement('p');desc.className='viewer-caption';bar.after(desc);

@@ -45,10 +45,10 @@ export function stopPlayback(){
   if(prev.ref)prev.ref.reset();
   else if(prev.readyState)prev.currentTime=0
  }
- const bar=$('#playback');if(bar){bar.hidden=true;bar.replaceChildren()}
+ const bar=document.querySelector('#playback');if(bar){bar.hidden=true;bar.replaceChildren()}
 }
 export function audioBar(el,name,kind){
- const bar=$('#playback');if(!bar||!el.closest('#private-messages'))return;
+ const bar=document.querySelector('#playback');if(!bar||!el.closest('#private-messages'))return;
  const paint=()=>{
   if(playing!==el)return;
   bar.querySelector('[data-pause]').textContent=el.paused?'▶':'Ⅱ';

@@ -4,6 +4,8 @@ export function notificationPrefs(){
  try{return {...defaultPrefs,...JSON.parse(localStorage.getItem('nex.notifications.v1')||'{}')}}catch{return {...defaultPrefs}}
 }
 export function saveNotificationPrefs(p){try{localStorage.setItem('nex.notifications.v1',JSON.stringify(p));navigator.serviceWorker?.controller?.postMessage({type:'preferences',vibrate:p.vibrate,sound:p.sound})}catch{}}
+// Idle browsing and silent video previews should coexist with music on the device.
+try{if(navigator.audioSession?.type==='auto')navigator.audioSession.type='ambient'}catch{}
 let context,primed=false;
 export function unlockSound(){
  try{

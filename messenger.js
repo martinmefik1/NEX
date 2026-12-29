@@ -1622,6 +1622,9 @@ function drawLogins(){
  const wasBottom=timeline.scrollHeight-timeline.scrollTop-timeline.clientHeight<125;
  unread.hidden=!unverified.length;unread.textContent=unverified.length||'';
  unread.ariaLabel='Непрочитанных входов '+unverified.length;
+ if($('.folder.active')?.dataset.action==='unread'){
+  $('#service-row').hidden=unread.hidden;renderChats()
+ }
  $('#session-date').textContent=sessions[0]?clock(sessions[0].started):'';
  $('#session-preview').textContent=unverified.length?'Проверьте вход в аккаунт':sessions.length?'Нет новых входов':'Входы и безопасность аккаунта';
  const card=(d,full)=>{

@@ -13,7 +13,7 @@ const modules=new WeakMap();
 export async function prepareRelay(ctx){
  if(!ctx?.audioWorklet)throw Error('audio worklet unavailable');
  if(!modules.has(ctx)){
-  const promise=ctx.audioWorklet.addModule(new URL('./pcm.js?v=152',import.meta.url));
+  const promise=ctx.audioWorklet.addModule(new URL('./pcm.js?v=160',import.meta.url));
   modules.set(ctx,promise);promise.catch(()=>modules.delete(ctx))
  }
  return modules.get(ctx)

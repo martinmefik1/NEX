@@ -1,0 +1,70 @@
+/* Playback and pins stay in the header flex stack and never cover a message. */
+.nx-kind{display:inline-block;vertical-align:middle;font-size:10px;font-weight:500;letter-spacing:.01em;color:var(--muted);background:var(--surface);padding:2px 6px;border-radius:7px;margin-left:6px;line-height:1.35}
+#pin-strip,#playback{flex:none;display:flex;align-items:center;gap:4px;padding:2px 9px;min-height:44px;background:var(--panel);color:var(--text);border-bottom:1px solid var(--line);position:relative;z-index:2}
+#pin-strip[hidden],#playback[hidden]{display:none}
+:root[data-glass=true] :is(#pin-strip,#playback){background:var(--nex-glass,var(--panel));backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+#playback button,#pin-list{min-width:40px;height:40px;display:grid;place-items:center;flex:none;color:var(--accent);font-weight:600}
+#playback svg,#pin-list svg,.nx-sending svg{width:20px;height:20px}
+#playback .nx-track{flex:1;align-content:center;line-height:1.2;color:var(--text);gap:2px;overflow:hidden;font-size:13px;padding-left:34px}
+#playback .nx-track>*{max-width:100%;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.nx-track small{font-weight:400;font-size:11px;color:var(--muted)}
+#playback:after{content:'';position:absolute;inset:auto auto 0 0;height:2px;background:var(--accent);width:var(--pos,0);transition:width .2s linear}
+#pin-strip #pinned-bar{flex:1;min-width:0;background:none;border:0;border-left:3px solid var(--accent);padding:0 10px 0 9px;position:relative;gap:2px}
+#pin-strip #pinned-bar:has(img){padding-left:49px}
+#pinned-bar img{position:absolute;left:8px;top:0;width:33px;height:33px;border-radius:6px;object-fit:cover}
+#pinned-bar span,#pinned-bar b{font-size:12px;line-height:16px;max-width:100%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.room-hero:has(>img){cursor:zoom-in;background:#152039}
+.room-hero:has(>img)>.room-tools{cursor:default}
+#app .peer-profile-btn:active,#app .private-title:active,#app .peer-profile-btn:focus{transform:none!important;scale:1!important;animation:none!important}
+.nx-fields,.nx-directory{display:grid;gap:12px;padding:8px 3px 14px;min-width:0}
+.nx-fields p,.nx-directory{font-size:14px;color:var(--muted);line-height:1.45}
+.nx-fields label:not(.blur-toggle){display:grid;gap:7px;font-size:14px;text-align:left}
+.nx-fields select,.nx-fields input.pulse-search{width:100%;border-radius:13px;border:1px solid var(--line);padding:11px 12px;color:var(--text);background:var(--surface);font-size:16px}
+.nx-fields [role=alert],.nx-directory .nx-missed{color:#e85363}
+.nx-directory .pick-person{color:var(--text);display:flex;gap:11px;align-items:center;text-align:left;border-bottom:1px solid var(--line);padding:8px;overflow-wrap:anywhere;min-width:0}
+.nx-directory .pick-person>span:not(.person-avatar){flex:1;min-width:0}
+.nx-directory button>svg{width:21px;height:21px;flex:none;color:var(--accent)}
+.nx-directory small{display:block;color:var(--muted);font-size:12px}
+#local-lock[open]{margin:auto;padding:20px;width:min(92vw,390px);border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:24px;text-align:center}
+#local-lock svg{margin:auto;color:var(--accent);width:45px;height:45px}
+#local-lock strong{font-size:24px}
+#local-lock::backdrop{background:var(--bg,#101321)}
+html[data-locked] body>:not(#local-lock),html[data-locked] dialog:not(#local-lock),html[data-locked] dialog:not(#local-lock)::backdrop{visibility:hidden!important;pointer-events:none!important}
+#local-lock input{letter-spacing:.45em;text-align:center}
+.media-picker .share-geo{width:100%;font-size:14px;color:var(--accent);padding:12px 8px 4px}
+#end-share{position:fixed;inset:calc(6px + env(safe-area-inset-top)) auto auto 50%;transform:translateX(-50%);background:var(--accent-solid);color:white;box-shadow:0 4px 12px #0002;padding:10px 14px;border-radius:30px;font-size:12px;z-index:500;white-space:nowrap}
+.nx-location{display:block;padding:7px 0;color:inherit;text-decoration:underline}
+.nx-sending time{display:flex;align-items:center;justify-content:flex-end;gap:6px}
+.nx-sending time button{font-weight:600;font-size:12px;color:inherit}
+.nx-sending time button svg{display:block}
+.chat-clip{display:block;width:min(66vw,350px);max-width:100%;max-height:52dvh;object-fit:contain;background:#080b0f;border-radius:13px}
+#private-messages .round-shell{transition:none;contain:layout paint}
+#private-messages .round-shell.listening{width:clamp(204px,76vw,310px)}
+#private-messages .round-shell.listening:not(.playing):after{content:'▶';display:grid;place-items:center;position:absolute;background:#0006;color:white;border-radius:100%}
+#rec-pause{color:var(--accent);font-weight:600}
+#voice-tip:empty{display:none}
+@media (max-width:700px){
+ :root[data-slim=true] #app #private-workspace .chat-header,:root[data-slim=true] #app #saved-thread .chat-header{padding:3px 6px;min-height:48px;gap:4px}
+ :root[data-slim=true] #peer-avatar,:root[data-slim=true] #saved-thread .saved-icon{width:36px;height:36px;flex-basis:36px}
+ #app .private-scroll{padding:6px 9px}
+ #app .private-msg{margin-block:4px}
+ #private-scroll .private-note{font-size:10px;margin:3px auto 8px;padding:4px 7px}
+ #private-messages .private-bubble:not(.sticker-bubble):not(:has(.media-slot)){padding:6px 10px 5px;max-width:89%}
+ #private-messages .private-bubble time{margin-top:2px}
+ #private-messages .private-bubble:not(:has(.media-slot,.quote,.reactions:not(:empty))):not(.sticker-bubble) time{float:right;clear:none;margin:5px 0 0 9px}
+ :root[data-slim=true] #app #private-compose,:root[data-slim=true] #app #saved-thread .private-compose{padding:4px 5px max(5px,env(safe-area-inset-bottom))}
+ :root[data-slim=true] #app #message-body{min-height:39px;padding:8px 9px}
+ #app .folder-row{overflow-x:auto;scrollbar-width:none;flex-wrap:nowrap}
+ #pin-strip,#playback{min-height:40px;padding-block:0}
+ #msg-menu{max-height:calc(100dvh - 26px - env(safe-area-inset-top));overflow-y:auto}
+ #voice-bar button{padding-inline:6px}
+ #private-workspace #private-scroll:has(.video-round) .private-bubble:has(video){backdrop-filter:none}
+}
+@keyframes nx-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes nx-fade{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:no-preference){
+ :root[data-motion=true] :is(#playback,#pin-strip,.nx-sending,#settings-panel>.settings-group,.nx-fields,.nx-directory,.media-picker section,.room-hero,.shared-items,.saved-list article:last-child){animation:nx-in .19s ease-out}
+ :root[data-motion=true] :is(dialog[open]::backdrop,#msg-menu,.private-scroll,.chat-list,.settings-profile,.folder-checks,.post-search,#reply-bar,.chat-header){animation:nx-fade .18s ease-out}
+ :root[data-motion=true] :is(.settings-item,.folder,.chat-row,.pick-person,.icon-btn,.form-primary,.send-btn){transition:background-color .2s,color .2s,opacity .2s,box-shadow .2s}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}

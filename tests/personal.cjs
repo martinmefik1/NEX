@@ -63,6 +63,11 @@ module.exports=async function personal(browser,mobile){
   await wait('#private-workspace #peer-name');
   assert.equal(await page.evaluate(()=>tables.nex_room_members.length),1);
   if(mobile)await click('#private-workspace .back');
+  await el('.real-chat[data-nex=saved]').dispatchEvent('contextmenu',{clientX:130,clientY:180});
+  await wait('#msg-menu [data-cmd=pin]');
+  assert.equal(await el('#msg-menu [data-cmd=mute]').count(),0);
+  assert.equal(await el('#msg-menu [data-cmd]').count(),5);
+  await page.keyboard.press('Escape');
   await click('.real-chat[data-nex=saved]');
   await page.fill('#saved-thread textarea','личная заметка');
   await click('#saved-thread [type=submit]');

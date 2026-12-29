@@ -338,6 +338,13 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  await page.waitForFunction(()=>{const v=document.querySelector('.video-round');return v.muted&&!v.paused&&v.loop});
  await page.locator('.video-round').click();
  assert(await page.locator('.listening .video-round').evaluate(v=>!v.muted&&!v.loop));
+ await page.waitForSelector('#playback [data-pause]');
+ await page.locator('#playback [data-pause]').click();
+ assert(await page.locator('.listening .video-round').evaluate(v=>v.paused));
+ await page.locator('#playback [data-speed]').click();
+ assert.equal(await page.locator('.listening .video-round').evaluate(v=>v.playbackRate),1.5);
+ await shot('mini');
+ await page.locator('#playback [data-stop]').click();
  assert.deepEqual(await page.evaluate(()=>window.captionQA()),{video:true,photo:true});
  await page.waitForSelector('[data-message=mcaption] img');
  assert.equal(await page.locator('[data-message=mcaption] .photo-caption').innerText(),'До встречи в парке!');
@@ -394,6 +401,8 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
   const original=OscillatorNode.prototype.start;
   OscillatorNode.prototype.start=function(...args){window.tones.push(this.context.state);return original.apply(this,args)}
  });
+ await page.evaluate(()=>window.incomingQA({id:'i0',sender_id:'p1',silent:true,body:'Тихо'},'dm'));
+ assert.equal(await page.evaluate(()=>window.tones.length+window.patterns.length),0);
  await page.evaluate(()=>window.incomingQA({id:'i1',sender_id:'p1',body:'Добрый день'},'dm'));
  await page.waitForFunction(()=>window.tones.length>0);
  assert(!(await page.locator('#nex-notice').isVisible()));
@@ -427,6 +436,10 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  await page.evaluate(()=>window.resetDialog());
  await page.waitForSelector('[data-message=mH]');
  assert.equal(await page.locator('.lift-blur').count(),0);
+ await page.locator('#message-body').fill('Тихое сообщение');
+ await page.locator('#message-form .send-btn').click({button:'right'});
+ await page.locator('[data-send-mode=quiet]').click();
+ await page.waitForFunction(()=>window.sent.some(m=>m.silent&&m.body==='Тихое сообщение'));
  await page.locator('#message-body').fill('Напоминание');
  await page.locator('.send-btn').click({button:'right'});
  await page.locator('[data-send-mode=clock]').click();

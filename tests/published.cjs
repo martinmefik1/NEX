@@ -46,7 +46,14 @@ module.exports=async function checkPages(browser){
    return (await cache.match('./personal.js?v='+v))?.text()
   },release);
   assert.equal(offlinePersonal,fs.readFileSync('personal.js','utf8'),'Offline personal chats module');
-  console.log('Offline history and personal chats match this release');
+  for(const name of ['privacy.js','location.js','chat.css','messenger.js','flow.js']){
+   const content=await page.evaluate(async ({version,name})=>{
+    const cache=await caches.open('nex-shell-v'+version);
+    return (await cache.match('./'+name+'?v='+version))?.text()
+   },{version:release,name});
+   assert.equal(content,fs.readFileSync(name,'utf8'),'Cached '+name);
+  }
+  console.log('Offline history, chats, privacy, location and playback match this release');
   assert.deepEqual(pageErrors,[]);
   console.log('Live PWA ready with',cached,'cached assets and no page errors');
  } finally {await page.close()}

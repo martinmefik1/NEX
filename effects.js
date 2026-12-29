@@ -24,7 +24,7 @@ export function processor(){
 export function cameraTools(view,flip,track,kind,hint){
  const box=document.createElement('div'),abort=new AbortController(),signal=abort.signal;
  box.className='nx-camera';box.innerHTML='<button type="button">Свет</button><button type="button" aria-pressed="false">Размытие краёв</button><select aria-label="Цвет кадра"><option value="none">Оригинал</option><option value="contrast(1.18) saturate(1.3)">Ярче</option><option value="sepia(.45)">Тепло</option><option value="grayscale(1)">Ч/б</option><option value="hue-rotate(35deg)">Оттенок</option></select>';
- flip.parentElement.append(box);const [light,blur,choice]=box.children;
+ view.parentElement.append(box);const [light,blur,choice]=box.children;
  let zoom=1,start,base,last=0;
  const opt={blur:kind==='round'&&localStorage.getItem('nex.clipBlur')==='1'};
  const sync=()=>{blur.setAttribute('aria-pressed',String(opt.blur));light.hidden=!track()?.getCapabilities?.().torch;view.style.filter=choice.value};

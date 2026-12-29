@@ -23,3 +23,4 @@ dialog.in-call.nx-folded[open]{position:fixed!important;inset:calc(5px + env(saf
 @media(prefers-reduced-motion:reduce){.nx-flight .private-bubble{animation:none}}
 .in-call.has-picture .call-line{top:calc(58px + env(safe-area-inset-top))}
 .nx-call-top{max-width:100%}.nx-call-top button{touch-action:manipulation}.nx-call-top [data-accept]{background:#126438}
+.nx-camera{top:calc(70px + env(safe-area-inset-top))}.nx-camera button,.nx-camera select{padding-inline:7px}.nx-camera button[aria-pressed=true]{background:#325dc7!important}

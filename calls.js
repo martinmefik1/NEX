@@ -1,12 +1,12 @@
-import {popup,line} from './pulse.js?v=152';
-import {hint} from './capture.js?v=152';
-import {unlockSound} from './extras.js?v=152';
-import {flow} from './flow.js?v=152';
+import {popup,line} from './pulse.js?v=160';
+import {hint} from './capture.js?v=160';
+import {unlockSound,endCallAudio} from './extras.js?v=160';
+import {flow} from './flow.js?v=160';
 const phone='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.85"><path d="M5 3h3l2 5-2.6 2A16 16 0 0 0 14 16.6l2-2.6 5 2v3c0 1-1 2-2 2C10 20 4 14 3 5c0-1 1-2 2-2Z"/></svg>';
 const cam='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.85"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-4v12l-6-4"/></svg>';
 const mic='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.85"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v4"/></svg>';
 const flip='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"><path d="M3 9a9 9 0 0 1 16-3l1 2m0-5v5h-5m6 7a9 9 0 0 1-16 3l-1-2m0 5v-5h5"/></svg>';
-import {makeSource,streamRelay,prepareRelay} from './relay.js?v=152';
+import {makeSource,streamRelay,prepareRelay} from './relay.js?v=160';
 const svg=d=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.85"><path d="'+d+'"/></svg>';
 const output=svg('M3 9h4l5-4v14l-5-4H3z M16 8q4 4 0 8 M19 4q7 8 0 16');
 const people=svg('M15 20a7 7 0 0 0-14 0 M12 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M15 10h8m-4-4v8');
@@ -35,6 +35,7 @@ async function enterRoom(s){
 }
 function errorText(e){
  const text=String(e?.message||'');
+ if(text.includes('call unavailable'))return 'Звонок недоступен';
  if(text.includes('busy'))return 'Собеседник занят';
  if(text.includes('already active'))return 'Другой вызов ещё активен. Дождитесь его завершения.';
  if(text.includes('room full'))return 'В звонке уже четыре человека';
@@ -46,7 +47,9 @@ function errorText(e){
 }
 // A media element lets ringback follow the same output as the conversation.
 // Use a short telephone signal with a quiet interval and a click-free envelope.
-function callSignal(inbound,volume){
+let ringFor=()=>0;
+function callSignal(inbound,volume,tone=0){
+ const [low,high,period]=[[665,836,.5],[524,660,.33],[820,1040,.25],[390,496,.75]][tone]||[665,836,.5];
  const rate=16000,samples=rate*(inbound?3:4),bytes=new ArrayBuffer(44+samples*2);
  const view=new DataView(bytes);
  const tag=(i,str)=>[...str].forEach((ch,n)=>view.setUint8(i+n,ch.charCodeAt(0)));
@@ -56,9 +59,9 @@ function callSignal(inbound,volume){
  view.setUint16(32,2,true);view.setUint16(34,16,true);tag(36,'data');int(40,samples*2);
  const amp=(inbound?6700:3300)*Math.min(1,Math.max(0,volume/100));
  for(let i=0;i<rate;i++){
-  const t=i/rate,x=inbound?t%.5:t,len=inbound?.36:.86;
+  const t=i/rate,x=inbound?t%period:t,len=inbound?period*.7:.86;
   const env=Math.max(0,Math.min(1,x/.022,(len-x)/.065));
-  const wave=Math.sin(2*Math.PI*(inbound?665:425)*t)+.64*Math.sin(2*Math.PI*(inbound?836:449)*t);
+  const wave=Math.sin(2*Math.PI*(inbound?low:425)*t)+.64*Math.sin(2*Math.PI*(inbound?high:449)*t);
   view.setInt16(44+2*i,amp*env*wave,true)
  }
  return new Blob([bytes],{type:'audio/wav'})
@@ -68,11 +71,11 @@ function stopPreview(){
  if(!sample)return;
  const player=sample;sample=null;player.pause();URL.revokeObjectURL(player.src)
 }
-function previewRingtone(){
+function previewRingtone(tone=0){
  if(active)return;
  stopPreview();
  if(!flow.ringtone||!flow.ringVolume){hint('Включите рингтон и увеличьте громкость звонка');return}
- const player=sample=new Audio(URL.createObjectURL(callSignal(true,flow.ringVolume)));
+ const player=sample=new Audio(URL.createObjectURL(callSignal(true,flow.ringVolume,tone)));
  player.onended=()=>{if(player===sample)stopPreview()};
  player.play().catch(()=>{if(player===sample){stopPreview();hint('Браузер заблокировал звук. Проверьте разрешение на воспроизведение.')}})
 }
@@ -93,7 +96,7 @@ function ring(s,inbound){
   buzz();s.bell=setInterval(buzz,3000)
  }
  if(!flow.ringtone||!flow.ringVolume)return;
- const blob=callSignal(inbound,flow.ringVolume),player=s.ringer=new Audio(URL.createObjectURL(blob));
+ const blob=callSignal(inbound,flow.ringVolume,ringFor(s.other)),player=s.ringer=new Audio(URL.createObjectURL(blob));
  player.loop=true;player.hidden=true;s.$('.call-area').append(player);
  const start=async()=>{
   if(s!==active||player!==s.ringer||s.fallback)return;
@@ -152,11 +155,12 @@ function leave(s,message,report=true){
  s.warm?.close();
  if(s.deviceChange)navigator.mediaDevices?.removeEventListener?.('devicechange',s.deviceChange);
  s.edges.forEach(free);s.source?.then(src=>src.close()).catch(()=>{});
- stop(s.stream);s.modal.close();s.modal.remove();
+ stop(s.stream);endCallAudio();s.modal.close();s.modal.remove();
  window.dispatchEvent(new Event('nex:call-ended'));
  if(message)hint(message);checkAt=Date.now()+1300
 }
 function panel(p,video,incoming,id){
+ window.dispatchEvent(new Event('nex:call-start'));
  stopPreview();
  // Avoid mixing a voice message, story or clip with the call.
  for(const media of document.querySelectorAll('.wave-player audio,.video-round,.media-preview video,#story-video')){
@@ -209,7 +213,7 @@ const systemHelp=ios?'На iPhone откройте Пункт управлени
 const canRoute=()=>typeof HTMLMediaElement.prototype.setSinkId==='function';
 function outputLabel(s){
  const b=s.$('.output-call');if(!b)return;
- const title={bt:'Bluetooth',speaker:'Динамик',receiver:'Приёмник',other:'Звук'}[s.route]||'Звук';
+ const title={bt:'Bluetooth',speaker:'Динамик',receiver:'У уха',other:'Звук'}[s.route]||'Звук';
  b.querySelector('i').innerHTML=s.route==='bt'?bluetooth:s.route==='receiver'?phone:output;
  b.querySelector('span').textContent=title;
  b.ariaLabel='Вывод звука · '+title
@@ -248,7 +252,7 @@ async function preferOutput(s){
  if(seq!==s.routeSeq||s!==active||!devices.length)return;
  if(s.manual&&devices.some(d=>d.deviceId===s.sink))return;
  s.manual=false;
- const preferred=s.video&&flow.videoSpeaker?devices.find(isSpeaker):devices.find(isReceiver);
+ const preferred=s.video&&flow.videoSpeaker?devices.find(isSpeaker):devices.find(isReceiver)||devices.find(d=>d.deviceId==='communications'&&!isSpeaker(d)&&!isBT(d));
  if(preferred&&s.sink===preferred.deviceId)return;
  if(preferred||s.sink){
   const ok=await setRoute(s,preferred?.deviceId||'',preferred?routeKind(preferred):'');
@@ -273,7 +277,7 @@ async function routes(s){
  if(active!==s||!list.isConnected)return;
  const receiver=devices.find(isReceiver),speaker=devices.find(isSpeaker);
  const add=(d,name,icon)=>option(icon,name,()=>choose(d.deviceId,name,routeKind(d)),s.sink===d.deviceId);
- if(receiver)add(receiver,'Приёмник',phone);
+ if(receiver)add(receiver,'Разговорный динамик',phone);
  if(speaker)add(speaker,'Громкая связь',output);
  for(const d of devices){
   if(d===speaker||d===receiver||['default','communications'].includes(d.deviceId))continue;
@@ -558,7 +562,7 @@ async function join(s){
   const savedDB=db,token=device;
   s.entering=true;
   const row=await enterRoom(s);
-  await Promise.race([routing,new Promise(done=>setTimeout(done,550))]);
+  await routing;
   if(!row)throw Error('empty response');
   if(s!==active){savedDB.rpc('nex_rtc',{op:'leave',rid:s.id,device_id:token}).then(()=>{});return}
   s.sent=true;s.joining=false;apply(s,row);wake()
@@ -579,7 +583,7 @@ async function sync(){
   if(!row||token!==device||active!==s)return;
   if(s){if(!s.joining)apply(s,row);return}
   if(!row.ring)return;
-  if(!flow.calls){await rpc('leave',row.room);return}
+  if(!flow.calls||document.documentElement.dataset.locked){await rpc('leave',row.room);return}
   const inc=panel({id:row.inviter,display_name:'Пользователь NEX'},row.video,true,row.room);
   inc.deadline=Date.now()+Math.max(1000,row.remaining);
   Promise.resolve(lookup(row.inviter)).then(p=>{if(p&&inc===active&&inc.phase==='incoming')inc.name(p)}).catch(()=>{})
@@ -588,7 +592,7 @@ async function sync(){
 }
 export const calls={
  previewRingtone,
- start(client,id,find,recent){this.stop();db=client;uid=id;lookup=find;contacts=recent;device=crypto.randomUUID();
+ start(client,id,find,recent,ring=()=>0){this.stop();ringFor=ring;db=client;uid=id;lookup=find;contacts=recent;device=crypto.randomUUID();
   tick=setInterval(()=>{if(Date.now()>=checkAt)sync()},180);wake()
  },
  stop(){stopPreview();subscribed=false;clearInterval(tick);leave(active,'');uid=null;db=null;device=null},

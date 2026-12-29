@@ -1,9 +1,11 @@
-import {flow} from './flow.js?v=152';
+import {flow} from './flow.js?v=160';
 const defaultPrefs={sound:true,vibrate:true,popups:true,preview:true};
 export function notificationPrefs(){
  try{return {...defaultPrefs,...JSON.parse(localStorage.getItem('nex.notifications.v1')||'{}')}}catch{return {...defaultPrefs}}
 }
 export function saveNotificationPrefs(p){try{localStorage.setItem('nex.notifications.v1',JSON.stringify(p));navigator.serviceWorker?.controller?.postMessage({type:'preferences',vibrate:p.vibrate,sound:p.sound})}catch{}}
+// Idle browsing and silent video previews should coexist with music on the device.
+try{if(navigator.audioSession?.type==='auto')navigator.audioSession.type='ambient'}catch{}
 let context,primed=false;
 export function unlockSound(){
  try{
@@ -18,14 +20,24 @@ export function unlockSound(){
   return context
  }catch{}
 }
-for(const name of ['pointerdown','pointerup','touchend','click','keydown'])document.addEventListener(name,unlockSound,{passive:true,capture:true});
-document.addEventListener('visibilitychange',()=>{if(context&&!document.hidden)unlockSound()});
+let releaseTimer;
+export function endCallAudio(){
+ clearTimeout(releaseTimer);
+ const prev=context;context=null;primed=false;
+ if(prev&&prev.state!=='closed')prev.close().catch(()=>{})
+}
+function releaseSound(){
+ clearTimeout(releaseTimer);
+ releaseTimer=setTimeout(()=>{
+  if(!document.querySelector('.in-call[open]')&&context?.state==='running')context.suspend().catch(()=>{})
+ },650)
+}
 export async function playTone(inside=false){
  const prefs=notificationPrefs();
  if(prefs.vibrate&&!document.hidden)try{navigator.vibrate?.(inside?[28]:[70,50,90])}catch{}
  if(!flow.volume||!prefs.sound||inside&&!flow.sounds)return false;
  try{
-  unlockSound();const ac=context;if(!ac)return false;
+  unlockSound();releaseSound();const ac=context;if(!ac)return false;
   if(ac.state!=='running')await Promise.race([ac.resume(),new Promise(done=>setTimeout(done,500))]);
   if(ac.state!=='running')return false;
   const now=ac.currentTime+.012;
@@ -71,7 +83,7 @@ export async function syncPushPrefs(call,prefs){
 }
 export function randomHex(n){return Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>x.toString(16).padStart(2,'0')).join('')}
 export async function qrImage(value){
- const lib=await import('./vendor/qr.js?v=152');
+ const lib=await import('./vendor/qr.js?v=160');
  const q=lib.default||lib;
  return q.toDataURL(value,{width:240,margin:2,errorCorrectionLevel:'M',color:{dark:'#111827',light:'#ffffff'}});
 }

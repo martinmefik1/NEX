@@ -1,4 +1,4 @@
-import {line} from './pulse.js?v=152';
+import {line} from './pulse.js?v=160';
 const key='nex.flow.1';
 export const flow={auto:true,calls:true,compact:false,previews:true,motion:true,stories:true,sounds:true,enter:true,detail:false,volume:62,precise:false,speech:"ui",glass:true,glassDepth:68,slim:true,ringtone:true,ringVolume:75,ringVibrate:true,videoSpeaker:true,startMuted:false,onlineBadges:true,keepDrafts:true,autoStory:true,press:true,toolbar:true};
 try{
@@ -37,11 +37,57 @@ document.addEventListener('change',e=>{
  flow[k]=k==='speech'?e.target.value:e.target.type==='range'?Number(e.target.value):e.target.checked;
  try{localStorage.setItem(key,JSON.stringify(flow))}catch{}applyFlow()
 });
+let playing=null;
+export function stopPlayback(){
+ const prev=playing;playing=null;
+ if(prev){
+  prev.pause();
+  if(prev.ref)prev.ref.reset();
+  else if(prev.readyState)prev.currentTime=0
+ }
+ const bar=document.querySelector('#playback');if(bar){bar.hidden=true;bar.replaceChildren()}
+}
+export function audioBar(el,name,kind){
+ const bar=document.querySelector('#playback');if(!bar||!el.closest('#private-messages'))return;
+ const paint=()=>{
+  if(playing!==el)return;
+  bar.querySelector('[data-pause]').textContent=el.paused?'▶':'Ⅱ';
+  bar.querySelector('[data-pause]').ariaLabel=el.paused?'Продолжить':'Пауза';
+  bar.querySelector('[data-speed]').textContent=el.playbackRate+'×';
+  const label=el.closest('.wave-player')?.querySelector('.speed');
+  if(label)label.textContent=el.playbackRate+'×';
+  bar.style.setProperty('--pos',(Number.isFinite(el.duration)&&el.duration?100*el.currentTime/el.duration:0)+'%')
+ };
+ const activate=()=>{
+  if(el.muted||!el.isConnected)return;
+  if(playing!==el){
+   stopPlayback();playing=el;
+   if(mutedPreview&&mutedPreview.v!==el)mutedPreview.v.pause();
+   bar.innerHTML='<button data-pause></button><button class="nx-track"><strong></strong><small></small></button><button data-speed aria-label="Скорость"></button><button data-stop aria-label="Закрыть плеер">'+line('close')+'</button>';
+   bar.querySelector('strong').textContent=name;
+   bar.querySelector('small').textContent=kind;
+   bar.querySelector('[data-stop]').onclick=stopPlayback;
+   bar.querySelector('[data-speed]').onclick=()=>{el.playbackRate=el.playbackRate===1?1.5:el.playbackRate===1.5?2:1};
+   bar.querySelector('[data-pause]').onclick=()=>el.paused?el.play().catch(()=>{}):el.pause();
+   bar.querySelector('.nx-track').onclick=()=>el.scrollIntoView({block:'center',behavior:flow.motion?'smooth':'instant'});
+   bar.hidden=false
+  }
+  paint()
+ };
+ // An already playing muted loop does not emit a second 'play' event on unmute.
+ el.addEventListener('play',activate);el.addEventListener('nex:listen',activate);
+ for(const event of ['timeupdate','pause','ratechange'])el.addEventListener(event,paint);
+ el.addEventListener('ended',()=>{if(playing===el)stopPlayback()});
+ el.addEventListener('pause',()=>{if(playing===el&&!el.ref)selectPreview()})
+}
+window.addEventListener('nex:locked',stopPlayback);
+window.addEventListener('nex:call-start',stopPlayback);
+
 const rounds=new Set();
 let mutedPreview=null,foreground=null;
 function selectPreview(){
  let selected;
- if(flow.auto&&!document.hidden&&!foreground){
+ if(flow.auto&&!document.hidden&&!foreground&&(!playing||playing.paused)&&!document.documentElement.dataset.locked){
   for(const entry of rounds){
    if(!entry.v.isConnected||!entry.visible||entry.v.closest('[inert]')||entry.v.closest('dialog:not([open])'))continue;
    if(document.querySelector('dialog[open]')&&!entry.v.closest('dialog[open]'))continue;
@@ -54,25 +100,27 @@ function selectPreview(){
 }
 const roundObserver=new IntersectionObserver(entries=>{
  for(const x of entries){const item=x.target.ref;if(!item)continue;item.visible=x.isIntersecting&&x.intersectionRatio>.25;item.ratio=x.intersectionRatio;
- if(!item.visible&&foreground===item)item.reset()
+ if(!item.visible&&foreground===item&&playing!==item.v&&!item.v.closest('#private-messages'))item.reset()
  }
  selectPreview()
 },{threshold:[0,.26,.6,.95]});
 export function shutdownMedia(){
+ stopPlayback();
  for(const item of rounds){roundObserver.unobserve(item.v);item.v.pause();item.v.ref=null}
  rounds.clear();foreground=mutedPreview=null;
  document.querySelectorAll('.wave-player audio').forEach(v=>v.pause());
 }
 new MutationObserver(()=>{
+ if(playing&&!playing.isConnected)stopPlayback();
  for(const item of rounds)if(!item.v.isConnected||item.v.closest('dialog:not([open])')){
   item.v.pause();roundObserver.unobserve(item.v);if(foreground===item)foreground=null;if(mutedPreview===item)mutedPreview=null;rounds.delete(item);item.v.ref=null
  }
  if(rounds.size)selectPreview()
 }).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open','inert']});
-document.addEventListener('visibilitychange',()=>{if(document.hidden)foreground?.reset();selectPreview()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){playing?.pause();if(!playing)foreground?.reset()}selectPreview()});
 export function roundPlayer(slot,v){
  const shell=document.createElement('div');shell.className='round-shell';
- v.playsInline=true;v.muted=v.defaultMuted=true;v.loop=true;v.className='video-round';v.preload='auto';
+ v.playsInline=true;v.muted=v.defaultMuted=true;v.loop=true;v.className='video-round';v.preload='metadata';
  v.tabIndex=0;v.setAttribute('role','button');v.ariaLabel='Смотреть со звуком';
  shell.innerHTML='<i class="ring-progress"></i><span class="clip-clock"></span>';
  shell.prepend(v);slot.replaceChildren(shell);
@@ -94,11 +142,16 @@ export function roundPlayer(slot,v){
  v.onplay=()=>shell.classList.add('playing');v.onpause=()=>shell.classList.remove('playing');
  v.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();v.click()}};
  v.onclick=()=>{
-  if(foreground===item){item.reset();selectPreview();return}
+  if(foreground===item){
+   if(v.paused){v.ariaLabel='Пауза';v.play().catch(()=>{time.textContent='Нажмите для повтора'})}
+   else{v.pause();v.ariaLabel='Продолжить'}
+   return
+  }
   foreground?.reset();foreground=item;
   for(const el of document.querySelectorAll('.wave-player audio,.video-round'))if(el!==v)el.pause();
-  v.loop=false;v.muted=false;v.currentTime=0;v.ariaLabel='Вернуться к предпросмотру';shell.classList.add('listening');
-  paint();v.play().catch(()=>{item.reset();time.textContent='Нажмите для повтора'})
+  v.loop=false;v.muted=false;v.currentTime=0;v.ariaLabel='Пауза';shell.classList.add('listening');
+  paint();v.dispatchEvent(new Event('nex:listen'));
+  v.play().catch(()=>{if(playing===v)stopPlayback();item.reset();time.textContent='Нажмите для повтора'})
  };
  paint()
 }
@@ -152,7 +205,7 @@ export function addTranscript(slot,media,m){
    const audio=await audioSlice(media.src);if(job!==id)return;
    if(!audio){finish("В записи не слышно речи.");return}
    if(workerMode!==precise){worker?.terminate();worker=null;workerMode=precise}
-   worker??=new Worker(new URL('./speech.js?v=152',import.meta.url),{type:'module'});
+   worker??=new Worker(new URL('./speech.js?v=160',import.meta.url),{type:'module'});
    worker.onerror=failed;guard=setTimeout(failed,300000);
    worker.onmessage=({data})=>{
     if(job!==id)return;

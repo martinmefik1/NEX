@@ -1,4 +1,4 @@
-import {attachMenu} from './pulse.js?v=152';
+import {attachMenu} from './pulse.js?v=160';
 // Every permission starts with a deliberate tap. The native picker hands over selected files only.
 const paths={
  image:'M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2M3 16l5-5 5 5 3-3 5 5M17 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0',
@@ -52,7 +52,7 @@ export async function lens(view,flip,kind,onLock=()=>{},onFail=()=>{}){
  canvas.width=kind==='photo'?1080:kind==='round'?480:540;canvas.height=kind==='round'?480:kind==='photo'?1440:960;
  const cleanup=()=>{disposed=true;cancelAnimationFrame(frame);stop(output);stop(camera);stop(audio);view.srcObject=null;flip.onclick=null};
  async function open(want,first){
-  const stream=await navigator.mediaDevices.getUserMedia({audio:first&&kind!=='photo',video:{facingMode:{ideal:want},width:{ideal:1280},height:{ideal:960},frameRate:{ideal:24}}});
+  const stream=await navigator.mediaDevices.getUserMedia({audio:first&&kind!=='photo',video:{facingMode:{ideal:want},width:{ideal:kind==='round'?640:1280},height:{ideal:kind==='round'?640:960},frameRate:{ideal:24}}});
   if(disposed){stop(stream);throw Error('closed')}
   if(first)audio=new MediaStream(stream.getAudioTracks());
   camera=new MediaStream(stream.getVideoTracks());
@@ -101,13 +101,13 @@ let activeSelection=null;
 const recent=[];
 export function forgetMedia(){closePicker();recent.length=0}
 function remember(files){
- for(const file of files.slice(0,18).reverse()){
+ for(const file of files.slice().reverse()){
   if(!file.size||file.size>52428800||!/^image\/(jpeg|webp|png|gif|heic|avif)|^video\/(mp4|webm|quicktime)/i.test(file.type))continue;
   const ix=recent.findIndex(x=>x===file||x.name===file.name&&x.lastModified===file.lastModified&&x.size===file.size);
   if(ix>=0)recent.splice(ix,1);
   recent.unshift(file)
  }
- recent.length=Math.min(18,recent.length)
+
 }
 function cropper(area,kind,accept){
  const img=area.querySelector('img'),circle=kind==='avatar'||kind==='room';
@@ -148,18 +148,16 @@ export function closePicker(){activeSelection?.()}
 export function selectMedia(kind,done){
  closePicker();
  const dlg=document.createElement('dialog');dlg.className='media-picker';document.body.append(dlg);
- let resource,recording,disconnected=false,tick,preview,attempt=0,editor;
+ let thumbnails,resource,recording,disconnected=false,tick,preview,attempt=0,editor;
  const tiles=[];
  const reset=()=>{
-  attempt++;clearInterval(tick);editor?.dispose();editor=null;tiles.splice(0).forEach(url=>URL.revokeObjectURL(url));
+  attempt++;thumbnails?.disconnect();clearInterval(tick);editor?.dispose();editor=null;tiles.splice(0).forEach(url=>URL.revokeObjectURL(url));
   if(recording){recording.onstop=null;if(recording.state!=='inactive')recording.stop();recording=null}
   resource?.close();resource=null;if(preview)URL.revokeObjectURL(preview);preview=null;
  };
  const close=()=>{if(disconnected)return;disconnected=true;reset();dlg.close();dlg.remove();activeSelection=null};
  activeSelection=close;dlg.oncancel=e=>{e.preventDefault();close()};
- let outside=false;
- dlg.onpointerdown=e=>{outside=e.target===dlg&&e.clientY<dlg.getBoundingClientRect().top};
- dlg.onclick=e=>{if(outside&&e.target===dlg&&e.clientY<dlg.getBoundingClientRect().top)close();outside=false};
+ // Dismiss explicitly. File-picker dismissal on iOS may also dispatch a backdrop tap.
  const head=title=>'<div class="picker-head"><strong>'+title+'</strong><button type="button" class="picker-close" aria-label="Закрыть">'+sym('close')+'</button></div>';
  function screen(html,mode='menu'){
   reset();dlg.dataset.mode=mode;dlg.innerHTML='<section>'+html+'</section>';dlg.querySelector('.picker-close').onclick=close
@@ -210,7 +208,7 @@ export function selectMedia(kind,done){
    }
    const caption=dlg.querySelector('textarea')?.value.trim()||'';
    const hidden=!!(opt?.hidden||dlg.querySelector('.blur-toggle input')?.checked);
-   close();done(file,how,{caption,hidden,due:opt?.due})
+   close();done(file,how,{caption,hidden,due:opt?.due,silent:opt?.silent})
   };
   if(kind==='chat')attachMenu(accept,go,how==='image');
   accept.onclick=()=>go()
@@ -254,8 +252,9 @@ export function selectMedia(kind,done){
   const entries=[['image','Галерея'],['camera','Камера']];
   if(kind==='chat')entries.push(['file','Файл']);
   if(kind==='story')entries.push(['video','Снять видео']);
-  const list=recent.filter(f=>kind==='story'||f.type.startsWith('image/'));
-  screen(head('Недавние')+'<div class="recent-grid"><button type="button" class="tile add-media">'+sym('image')+'<span>Выбрать '+(kind==='story'?'медиа':'фото')+'</span></button><button type="button" class="tile snap-media">'+sym('camera')+'Снять</button></div><p>'+(list.length?'Фото и видео, выбранные в этом сеансе.':'В «Галерее» выберите фото'+(kind==='story'?' или видео':'')+'. Здесь появятся только выбранные вами файлы.')+'</p><div class="media-dock">'+entries.map(([key,title])=>'<button type="button" data-pick="'+key+'">'+sym(key)+title+'</button>').join('')+'</div>');
+  const clips=kind==='story'||kind==='chat';
+  const list=recent.filter(f=>clips||f.type.startsWith('image/'));
+  screen(head('Недавние')+'<div class="recent-grid"><button type="button" class="tile add-media">'+sym('image')+'<span>Выбрать '+(clips?'фото и видео':'фото')+'</span></button><button type="button" class="tile snap-media">'+sym('camera')+'Снять</button></div><p>'+(list.length?'Фото и видео, выбранные в этом сеансе.':'В «Галерее» выберите фото'+(kind==='story'?' или видео':'')+'. Здесь появятся только выбранные вами файлы.')+'</p><div class="media-dock">'+entries.map(([key,title])=>'<button type="button" data-pick="'+key+'">'+sym(key)+title+'</button>').join('')+'</div>');
   const grid=dlg.querySelector('.recent-grid');
   function choose(button,action){
    if(action==='camera'||action==='video'){button.onclick=()=>shoot(action==='video');return}
@@ -264,25 +263,35 @@ export function selectMedia(kind,done){
    label.className=button.className+' device-picker';if(button.dataset.pick)label.dataset.pick=action;
    label.innerHTML=button.innerHTML;button.replaceWith(label);
    const input=document.createElement('input');input.type='file';input.setAttribute('aria-label',label.textContent);
-   if(action==='image'){input.accept=kind==='story'?'image/*,video/mp4,video/webm,video/quicktime':'image/*';input.multiple=true}
+   if(action==='image'){input.accept=clips?'image/*,video/mp4,video/webm,video/quicktime':'image/*';input.multiple=true}
    label.append(input);
    input.onchange=()=>{
     const files=[...input.files];if(!files.length||!grid.isConnected)return;
     if(action==='file'){confirm(files[0],action);return}
-    if(files.some(f=>!f.size||f.size>52428800||(!f.type.startsWith('image/')&&!(kind==='story'&&['video/webm','video/quicktime','video/mp4'].includes(f.type))))){input.value='';hint('Выберите фото или поддерживаемое видео до 50 МБ');return}
+    if(files.some(f=>!f.size||f.size>52428800||(!f.type.startsWith('image/')&&!(clips&&['video/webm','video/quicktime','video/mp4'].includes(f.type))))){input.value='';hint('Выберите фото или поддерживаемое видео до 50 МБ');return}
     remember(files);
     if(files.length===1)confirm(files[0],files[0].type.startsWith('video/')?'video':'image');
-    else {menu();hint('Выберите один кадр для отправки')}
+    else {menu();hint('Нажмите на нужное фото или видео')}
    };
    input.addEventListener('cancel',()=>{input.value=''})
   }
   for(const button of dlg.querySelectorAll('[data-pick]'))choose(button,button.dataset.pick);
   choose(grid.firstElementChild,'image');grid.lastElementChild.onclick=()=>shoot(false);
+  if(kind==='chat'){
+   const geo=document.createElement('button');geo.type='button';geo.className='share-geo';
+   geo.textContent='Поделиться геопозицией';geo.onclick=()=>{close();done(null,'location',{})};
+   dlg.querySelector('.media-dock').after(geo)
+  }
+  thumbnails=new IntersectionObserver(entries=>{
+   for(const hit of entries)if(hit.isIntersecting){
+    const el=hit.target;thumbnails.unobserve(el);el.src=el.dataset.url
+   }
+  },{root:grid,rootMargin:'160px'});
   for(const file of list){
    const video=file.type.startsWith('video/'),url=URL.createObjectURL(file);tiles.push(url);
    const b=document.createElement('button');b.type='button';b.className='tile thumb';b.ariaLabel=file.name;
-   b.innerHTML=(video?'<video playsinline muted preload="metadata"></video><b>▶</b>':'<img alt="" loading="lazy">')+'<i></i>';
-   b.firstChild.src=url+(video?'#t=0.01':'');
+   b.innerHTML=(video?'<video playsinline muted preload="metadata"></video><b>▶</b>':'<img alt="" loading="lazy" decoding="async">')+'<i></i>';
+   b.firstChild.dataset.url=url+(video?'#t=0.01':'');thumbnails.observe(b.firstChild);
    b.onclick=()=>confirm(file,video?'video':'image');grid.append(b)
   }
  }

@@ -1,15 +1,17 @@
-import {personalChats} from './personal.js?v=152';
-import {historyQuery,pageFrom,threadWindow} from './history.js?v=152';
-import {nexFetch,backupMode,switchRoute,prepareConnection} from './network.js?v=152';
-import {calls} from './calls.js?v=152';
-import {flow,extraPanel,rangeControl,applyFlow,roundPlayer,addTranscript,shutdownMedia,endSpeech,renewMotion} from './flow.js?v=152';
-import {attachMenu,highlighted,keepLatest,line,lightbox,mobileViewport,popup} from './pulse.js?v=152';
-import {locale,t as ui} from './languages.js?v=152';
-import {sym,decodePhoto,selectMedia,closePicker,forgetMedia,hint,lens,deviceInfo,recorderOptions} from './capture.js?v=152';
-import {packs,poses,stickerLabel,stickerArt,renderSticker,isSticker} from './stickers.js?v=152';
-import {badge} from './identity.js?v=152';
-import {posts,replacePosts} from './news.js?v=152';
-import {notificationPrefs,saveNotificationPrefs,notice,incoming,playTone,activeSubscription,pushSupported,enablePush,disablePush,syncPushPrefs,randomHex,qrImage} from './extras.js?v=152';
+import {locked,lockSettings} from './privacy.js?v=160';
+import {shareLocation,refreshGeo,stopSharing} from './location.js?v=160';
+import {personalChats} from './personal.js?v=160';
+import {historyQuery,pageFrom,threadWindow} from './history.js?v=160';
+import {nexFetch,backupMode,switchRoute,prepareConnection} from './network.js?v=160';
+import {calls} from './calls.js?v=160';
+import {flow,extraPanel,rangeControl,applyFlow,audioBar,roundPlayer,addTranscript,shutdownMedia,endSpeech,renewMotion} from './flow.js?v=160';
+import {attachMenu,highlighted,keepLatest,line,lightbox,mobileViewport,popup} from './pulse.js?v=160';
+import {locale,t as ui} from './languages.js?v=160';
+import {sym,decodePhoto,selectMedia,closePicker,forgetMedia,hint,lens,deviceInfo,recorderOptions} from './capture.js?v=160';
+import {packs,poses,stickerLabel,stickerArt,renderSticker,isSticker} from './stickers.js?v=160';
+import {badge} from './identity.js?v=160';
+import {posts,replacePosts} from './news.js?v=160';
+import {notificationPrefs,saveNotificationPrefs,notice,incoming,playTone,activeSubscription,pushSupported,enablePush,disablePush,syncPushPrefs,randomHex,qrImage} from './extras.js?v=160';
 
 const $=s=>document.querySelector(s), root=$('#app'), gate=$('#gate'), dialog=$('#account-dialog');
 const URL_BASE='https://gngipfezkloewlwmpqer.supabase.co', KEY='sb_publishable_1PG7y_l63ZoGZD56wIkd7g_63V-E0uJ';
@@ -41,6 +43,7 @@ const normalize=v=>String(v||'').trim().replace(/^@/,'').toLowerCase();
 const validName=v=>/^[a-z0-9_]{3,24}$/.test(v)&&!['nex','nex_official','admin','support','nex_support'].includes(v);
 function errText(e){
  const m=String(e?.message||''),code=e?.code||'';
+ if(m.includes('delivery unavailable'))return 'Отправка в этот чат недоступна.';
  if(code==='bad_photo')return 'Не удалось обработать фото. Проверьте формат и размер файла.';if(code==='bad_members')return 'Укажите до 30 корректных @ID.';if(code==='missing_members')return 'Не найдены: '+m;if(code==='phone_conflict')return 'Этот номер уже связан с другим аккаунтом.';if(/sms|phone_provider|phone.*disabled/i.test(m+' '+code))return 'SMS-подтверждение пока не настроено на сервере NEX.';
  if(code==='invalid_password')return 'Неверный пароль.';if(code==='invalid_code')return 'Код неверный или уже использован.';if(code==='rate')return 'Слишком много попыток. Попробуйте позже.';if(code==='expired')return 'Срок действия QR-кода истёк.';if(code==='reset_failed')return 'Не удалось изменить пароль. Используйте другой код или обратитесь в поддержку.';
  if(code==='email_address_invalid')return 'Сервис не принимает этот адрес электронной почты. Проверьте его и попробуйте другой.';
@@ -200,14 +203,18 @@ function profileDetails(p){
  try{const u=new URL(p.website);if(u.protocol==='https:'&&!u.username&&!u.password)web='<a rel="noopener noreferrer nofollow" target="_blank" href="'+esc(u.href)+'">'+esc(u.host+u.pathname)+'</a>'}catch{}
  return '<div class="profile-details">'+items.filter(x=>x[1]).map(([label,v])=>'<div><small>'+label+'</small><span>'+esc(v)+'</span></div>').join('')+(web?'<div><small>Сайт</small>'+web+'</div>':'')+'<div hidden class="card-phone"><small>Контактный номер</small><span dir="ltr"></span></div></div>'
 }
-async function encodeAvatar(file){
+async function encodeAvatar(file,room=false){
  if(!file?.size||file.size>52428800||!file.type.startsWith('image/'))throw {code:'bad_photo'};
  const url=window.URL.createObjectURL(file);
  try{const img=new Image();await decodePhoto(img,file,url);
- const canvas=document.createElement('canvas');canvas.width=canvas.height=224;
- const ctx=canvas.getContext('2d');const side=Math.min(img.naturalWidth,img.naturalHeight);ctx.fillStyle='#fff';ctx.fillRect(0,0,224,224);ctx.drawImage(img,(img.naturalWidth-side)/2,(img.naturalHeight-side)/2,side,side,0,0,224,224);
- let data=canvas.toDataURL('image/jpeg',.78);if(data.length>70000)data=canvas.toDataURL('image/jpeg',.48);
- if(data.length>70000)throw {code:'bad_photo'};return data;
+ const canvas=document.createElement('canvas'),size=room?640:224;canvas.width=canvas.height=size;
+ const ctx=canvas.getContext('2d');const side=Math.min(img.naturalWidth,img.naturalHeight);ctx.fillStyle='#fff';ctx.fillRect(0,0,size,size);ctx.drawImage(img,(img.naturalWidth-side)/2,(img.naturalHeight-side)/2,side,side,0,0,size,size);
+ const limit=room?295000:70000;
+ for(const quality of (room?[.9,.78,.62,.48,.35]:[.78,.48])){
+  const data=canvas.toDataURL('image/jpeg',quality);
+  if(data.length<=limit)return data
+ }
+ throw {code:'bad_photo'};
  }finally{window.URL.revokeObjectURL(url)}
 }
 let shownProfile=null,profileRun=0,feedRows=[],storyTimer,linkPending=new URLSearchParams(location.search).get('u');
@@ -228,12 +235,13 @@ function showProfile(p){
  if(!unlocked||!p)return;
  shownProfile=p;feedRows=[];const own=p.id===user.id,run=++profileRun;
  const actions='<div class="profile-actions">'+(own?lineButton('edit','Изменить','edit'):lineButton('write','Написать','chat'))+lineButton('link','Ссылка','copy')+lineButton('share','Поделиться','forward')+(own?lineButton('qr','QR-код','qr'):'')+'</div>';
- modal(own?'Мой профиль':'Профиль',profileView(p)+actions+profileDetails(p)+
+ modal(own?'Мой профиль':'Профиль',profileView(p)+actions+profileDetails(p)+(!own?'<button class="setting-row" id="person-controls">'+line('user')+' Контакт и звонки</button>':'')+
  (!own&&peer?.id===p.id?'<button class="setting-row" data-nex="chat-photo">'+sym('image')+' Фото и фон чата</button><h3 class="shared-title">Ваша переписка</h3>'+sharedPanel():'')+
  (own?'<div class="publish-actions"><button data-social="post">＋ Пост</button><button data-social="story">＋ История</button></div>':'')+
  '<div id="feed" aria-live="polite"><div class="shine"></div></div>'+
  (own?'<div class="own-email">Почта видна только вам<strong style="display:block">'+esc(user.email)+'</strong></div><button class="setting-row" data-nex="copy-id">Скопировать @ID</button>':'')+
  '<p class="form-error" id="account-error" role="status"></p>');
+ if(!own)$('#person-controls').onclick=()=>controlsFor({k:'dm',t:p.id},p.display_name);
  readNumber(p.id,$('.card-phone'));
  const hero=$('.profile-hero');loadCover(p,hero);if(!own&&peer?.id===p.id)wireShared(thread());
  if(hero&&(own||onlinePeople.has(p.id)))hero.classList.add('present');
@@ -399,7 +407,7 @@ async function profileQR(p){
  modal('QR-код профиля','<div class="qr-profile"><div class="shine"></div></div><button class="form-alt" data-social="return">В профиль</button>');
  const slot=$('.qr-profile');
  try{
-  const lib=await import('./vendor/qr.js?v=152');
+  const lib=await import('./vendor/qr.js?v=160');
   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
   await (lib.default||lib).toCanvas(canvas,profileLink(p),{width:1024,margin:5,errorCorrectionLevel:'H',color:{dark:'#142144',light:'#ffffff'}});
   const photo=new Image();photo.src=safeAvatar(p)||'./icons/icon.svg';
@@ -585,7 +593,7 @@ function renderFolderPanel(){
 window.addEventListener('nex:folders',renderFolderPanel);
 function editFolder(item,pick){
  const g=generation,items=new Set(item?.items||[]);if(pick)items.add(pick);
- const opts=[['nex-service','NEX · Безопасность','<img class="person-avatar" alt="" src="./icons/icon.svg?v=152">'],['nex','NEX NEWS', '<img class="person-avatar" alt="" src="./icons/news.svg?v=152">'],
+ const opts=[['saved:'+user.id,'Избранное',glyph('flag')],['nex-service','NEX · Безопасность','<img class="person-avatar" alt="" src="./icons/icon.svg?v=160">'],['nex','NEX NEWS', '<img class="person-avatar" alt="" src="./icons/news.svg?v=160">'],
  ...chats.filter(x=>!getPrefs({k:'dm',t:x.person.id}).cleared||x.last?.created_at>getPrefs({k:'dm',t:x.person.id}).cleared).map(x=>['dm:'+x.person.id,x.person.display_name,avatar(x.person)]),
  ...rooms.map(r=>['room:'+r.id,r.title,roomAvatar(r)])];
  const d=popup(item?'Изменить папку':'Новая папка','<form class="folder-edit"><input class="pulse-search" name="title" maxlength="28" required placeholder="Название папки" autocomplete="off"><div class="folder-checks">'+opts.map(([key,label,photo])=>'<label class="blur-toggle">'+photo+'<span>'+esc(label)+'</span><input type="checkbox" name="items" value="'+esc(key)+'" '+(items.has(key)?'checked':'')+'></label>').join('')+'</div><p role="alert"></p><button class="form-primary" type="submit">Сохранить</button>'+(item?'<button class="form-alt danger" type="button">Удалить папку</button>':'')+'</form>');
@@ -644,6 +652,7 @@ function chatAvatar(c,original){
 function repaintPersonal(){
  if(!personal||!unlocked)return;
  if(peer||activeRoom){
+  if(activeRoom&&dialog.open&&$('.room-hero'))refreshRoomPicture(activeRoom);
   const el=$('#peer-avatar'),html=personal.photo(thread())||(peer?avatarInner(peer):roomPic(activeRoom));
   if(el.innerHTML!==html)el.innerHTML=html
  }
@@ -653,14 +662,14 @@ function renderChats(){
  const q=$('#chat-search').value.trim().toLowerCase(),folder=document.querySelector('.folder.active')?.dataset.action||'all';
  $('#stories-bar').hidden=!!q||folder!=='all';
  const custom=folders.find(f=>f.id===folder);
- const rows=folder!=='all'&&!custom?[]:chats.map(({person:p,last:m})=>({id:p.id,title:p.display_name,by:p.username,photo:'<span class="presence-wrap '+(onlinePeople.has(p.id)?'present':'')+'">'+chatAvatar({k:'dm',t:p.id},avatar(p))+'</span>',badge:verified(p),m,time:m.created_at,action:'peer'}));
+ const rows=!['all','unread'].includes(folder)&&!custom?[]:chats.map(({person:p,last:m})=>({id:p.id,title:p.display_name,by:p.username,photo:'<span class="presence-wrap '+(onlinePeople.has(p.id)?'present':'')+'">'+chatAvatar({k:'dm',t:p.id},avatar(p))+'</span>',badge:verified(p),m,time:m.created_at,action:'peer'}));
  for(const r of rooms){
-  if(!custom&&folder!=='all'&&folder!==r.kind+'s')continue;
+  if(!custom&&!['all','unread'].includes(folder)&&folder!==r.kind+'s')continue;
   const m=roomLast.get(r.id);
-  rows.push({id:r.id,title:r.title,by:'',photo:chatAvatar({k:'room',t:r.id},roomAvatar(r)),badge:'',m,time:m?.created_at||r.created_at,action:'room',fallback:memberCount(r)});
+  rows.push({id:r.id,title:r.title,by:'',photo:chatAvatar({k:'room',t:r.id},roomAvatar(r)),badge:'<small class="nx-kind">'+roomLabel(r).toLowerCase()+'</small>',m,time:m?.created_at||r.created_at,action:'room',fallback:memberCount(r)});
  }
- if(folder==='all'&&personal)rows.push(personal.savedRow());
- const visible=rows.filter(x=>!custom||custom.items.includes((x.action==='room'?'room':'dm')+':'+x.id)).filter(x=>!rowPrefs(x).cleared||x.time>rowPrefs(x).cleared).filter(x=>(x.title+' @'+x.by+' '+preview(x.m)).toLowerCase().includes(q)).sort((a,b)=>Number(!!rowPrefs(b).pinned)-Number(!!rowPrefs(a).pinned)||b.time.localeCompare(a.time));
+ if((custom||['all','unread'].includes(folder))&&personal)rows.push(personal.savedRow());
+ const visible=rows.filter(x=>folder!=='unread'||Number(x.m?.unread)>0||rowPrefs(x).flagged).filter(x=>!custom||custom.items.includes(prefKey(rowThread(x).k,x.id))).filter(x=>!rowPrefs(x).cleared||x.time>rowPrefs(x).cleared).filter(x=>(x.title+' @'+x.by+' '+preview(x.m)).toLowerCase().includes(q)).sort((a,b)=>Number(!!rowPrefs(b).pinned)-Number(!!rowPrefs(a).pinned)||b.time.localeCompare(a.time));
  const html=visible.map(x=>{
   const selected=x.action==='saved'?root.classList.contains('saved-mode'):thread()?.t===x.id, prefs=rowPrefs(x),n=Number(x.m?.unread||0);
   const summary=x.m?(x.m.sender_id===user?.id?'Вы: ':'')+preview(x.m):x.fallback;
@@ -734,6 +743,7 @@ function photoCaption(m){return m.media==='photo'&&(m.hidden_body||m.body)!=='Ф
 function content(m){
  const text=m.hidden_body||m.body;
  const caption=photoCaption(m)?'<div class="photo-caption">'+esc(photoCaption(m))+'</div>':'';
+ if(m.live_geo)return '<a rel="noopener noreferrer" target="_blank" class="nx-location" data-live-geo="'+esc(m.id)+'">Геопозиция · 15 минут</a>';
  const html=m.media?mediaView(m)+caption:textMessage(text);
  if(!m.hidden_body||revealed.has(m.id))return html;
  return '<div class="secret '+(revealed.has(m.id)?'opened':'')+'"><div class="secret-content" '+(revealed.has(m.id)?'':'inert')+'>'+html+'</div><button class="lift-blur" aria-label="Показать сообщение" data-reveal="'+m.id+'">'+line('eye')+'<span>Открыть</span></button></div>'
@@ -906,11 +916,11 @@ function leaveThread(){
  document.querySelectorAll('.pulse-dialog:not(.in-call)').forEach(d=>d.close());
  shutdownMedia();$('#start-call').hidden=true;if($('#outbox-list'))$('#outbox-list').closest('dialog').close();$('#pending-send').hidden=true;$('#pending-send').onclick=null;$('#pending-send').replaceChildren();
  if(picking){closePicker();picking=null}
- pin=null;reactions=[];setReply(null);mediaObserver?.disconnect();cancelAnimationFrame(mediaFrame);
+ pin=null;pinsInChat=[];$('#pin-strip').hidden=true;reactions=[];setReply(null);mediaObserver?.disconnect();cancelAnimationFrame(mediaFrame);
  signal(null);clearTimeout(activityTimer);activity=visit=null;cancelVoice();dropFiles();hideMenu();
  $('#pinned-bar').hidden=true;threadRows.clear();readKey='';threadRevision++;
 }
-let threadRows=new Map(),readKey='',pin=null;
+let threadRows=new Map(),readKey='',pin=null,pinsInChat=[];
 function markVisible(){
  const c=thread(),box=$('#private-scroll');
  if(windowState.after||paging||!watching(c)||box.scrollHeight-box.scrollTop-box.clientHeight>85)return;
@@ -939,7 +949,7 @@ async function loadThread(step='refresh',target){
  const [page,reads,pins]=await Promise.all([
   threadWindow(rows,windowState,step,target,[...threadRows.values()],tail.following()),
   (peer?progress.eq('reader',c.t):progress.neq('reader',user.id)).order('seen',{ascending:false}).limit(1),
-  rows().not('pinned_at','is',null).order('pinned_at',{ascending:false}).limit(1)
+  rows().not('pinned_at','is',null).order('pinned_at',{ascending:false}).limit(100)
  ]);
  if(!valid())return;
  if(!page){hint('Сообщение удалено или недоступно');return}
@@ -953,8 +963,8 @@ async function loadThread(step='refresh',target){
  windowState={before:page.before,after:page.after};
  older.hidden=!page.before;newer.hidden=!page.after;
  viewBox.toggleAttribute('data-newer',page.after);
- pin=pins.data?.[0];const bar=$('#pinned-bar');bar.hidden=!pin;
- if(pin)bar.innerHTML='<b>Закреплённое сообщение</b><span>'+esc(preview(pin))+'</span>';
+ pinsInChat=(pins.data||[]).filter(m=>m.pinned_at);
+ pin=pinsInChat[0];paintPin();
  const seen=reads.data?.[0]?.seen;
  threadRows=new Map(page.rows.map(m=>[m.id,m]));
  const html=[...threadRows.values()].map(m=>{
@@ -962,7 +972,7 @@ async function loadThread(step='refresh',target){
   const mark=own?'<svg class="receipt" aria-label="'+(read?'Прочитано':'Отправлено')+'" viewBox="0 0 24 16" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 8 4 4 10-10'+(read?'M10 10l2 2L22 2':'')+'"/></svg>':'';
   return '<div data-message="'+esc(m.id)+'" class="private-msg '+(own?'out':'')+'"><div tabindex="0" class="private-bubble '+(!m.media&&isSticker(m.body)?'sticker-bubble':'')+'">'+(!own&&activeRoom?.kind==='group'?'<button type="button" class="bubble-sender" data-view-user="'+esc(m.sender_id)+'">'+esc(p?.display_name||'Участник')+verified(p)+'</button>':'')+quote(m)+content(m)+'<div class="reactions"></div><time>'+(m.pinned_at?'📌 ':'')+(m.edited_at?'изменено · ':'')+esc(clock(m.created_at))+mark+'</time></div></div>'
  }).join('')||'<div class="empty-search">'+(activeRoom?.kind==='channel'?'Публикаций пока нет':'Начните разговор')+'</div>';
- mergeThread(html);mountFiles();paintMarks();fetchMarks();hydrateContacts();
+ mergeThread(html);paintSending();refreshGeo(sb);mountFiles();paintMarks();fetchMarks();hydrateContacts();
  if(follow){if(initial)tail.open();else tail.end()}else tail.restore();
  updateLatest();return true
  }catch(err){
@@ -991,6 +1001,7 @@ function dropFiles(){
  for(const v of files.values())if(v.url)URL.revokeObjectURL(v.url);
  files.clear();
 }
+const videoFile=m=>m.media==='file'&&/\.(mp4|mov|webm|m4v)$/i.test(m.hidden_body||m.body);
 function mediaView(m){
  return '<div class="media-slot" data-media="'+m.id+'"><button type="button" class="file-card" data-file="'+m.id+'">'+(m.media==='file'?'↓ '+esc(m.body):'Загрузка…')+'</button></div>'
 }
@@ -1010,17 +1021,32 @@ async function fillSlot(slot,m){
  slot.setAttribute('aria-busy','true');
  const c=thread();
  try{
-  const url=await fetchFile(m,c);if(!current(c)||!slot.isConnected)return;
-  const el=document.createElement(m.media==='voice'?'audio':m.media==='round'?'video':'img');
+  const video=videoFile(m)||m.media==='round';
+  let url,streamed=false;
+  if(video&&!files.has(mediaKey(m,c))&&!m.hidden_body&&!m.expires_at&&!slot.dataset.fallback&&sb.storage&&storage()?.createSignedUrl){
+   try{
+    const signed=await storage().createSignedUrl(mediaKey(m,c),600);
+    if(signed.data?.signedUrl){url=signed.data.signedUrl;streamed=true}
+   }catch{}
+  }
+  url||=await fetchFile(m,c);if(!current(c)||!slot.isConnected)return;
+  const el=document.createElement(m.media==='voice'?'audio':video?'video':'img');
   if(m.media==='voice')el.preload='metadata';
-  else if(m.media==='round'){el.playsInline=true;el.muted=true}
+  else if(video){el.playsInline=true;el.muted=m.media==='round';el.controls=videoFile(m);el.preload='metadata';if(el.controls)el.className='chat-clip'}
   else{el.alt='Фотография';el.dataset.photoOpen=m.id}
   el.src=url;
-  el.onerror=()=>{slot.innerHTML='<button data-file="'+m.id+'" class="file-card">↓ Скачать</button>'};
+  el.onerror=()=>{
+   if(!slot.isConnected)return;
+   if(streamed&&current(c)){slot.dataset.fallback='1';slot.replaceChildren();slot.removeAttribute('aria-busy');fillSlot(slot,m);return}
+   slot.innerHTML='<button data-file="'+m.id+'" class="file-card">↓ Скачать</button>'};
   if(m.media==='voice')voicePlayer(slot,el,m);
   else if(m.media==='round')roundPlayer(slot,el);
   else slot.replaceChildren(el);
-  if(m.media==='voice'||m.media==='round')addTranscript(slot,el,m);
+  if(video||m.media==='voice'){
+   const author=m.sender_id===user.id?'Вы':slot.closest('.private-bubble')?.querySelector('.bubble-sender')?.textContent||peer?.display_name||activeRoom?.title||'NEX';
+   audioBar(el,author,!video?'Голосовое сообщение':m.media==='round'?'Видеосообщение':'Видео');
+   if(!videoFile(m))addTranscript(slot,el,m)
+  }
   tail.settle();
  }catch{if(slot.isConnected)slot.innerHTML='<button data-retry="'+m.id+'" class="file-card">Повторить загрузку</button>'}
  finally{slot.removeAttribute('aria-busy')}
@@ -1037,7 +1063,7 @@ function mountFiles(){
  const waiting=[];
  for(const el of listBox.querySelectorAll('.media-slot')){
   const m=threadRows.get(el.dataset.media);
-  if(m&&m.media!=='file'&&!el.hasAttribute('aria-busy')&&!el.querySelector('img,audio,video,[data-retry]')){
+  if(m&&(m.media!=='file'||videoFile(m))&&!el.hasAttribute('aria-busy')&&!el.querySelector('img,audio,video,[data-retry]')){
    mediaObserver.observe(el);waiting.push(el)
   }
  }
@@ -1072,12 +1098,17 @@ async function upload(file,media,c,opt={}){
  const path=mediaKey({...msg,sender_id:user.id},c),bucket=storage();
  uploading=true;status.textContent='Отправляем…';signal(media==='voice'?'file':media);
  try{
-  const r=await bucket.upload(path,file,{contentType:media==='file'?'application/octet-stream':file.type.split(';')[0],upsert:false});
+  const r=await bucket.upload(path,file,{contentType:media==='file'&&!/^video\/(mp4|webm|quicktime)$/.test(file.type)?'application/octet-stream':file.type.split(';')[0],upsert:false});
   if(r.error)throw r.error;
   if(g!==generation)return;
   const result=await transmit(c,msg,opt);
   if(result.error){if(result.error.code)await bucket.remove([path]);throw result.error}
-  if(current(c)){setReply(null);status.textContent='';if(!opt.due)await loadThread('latest')}
+  if(current(c)){
+   if(!opt.due&&media!=='file'&&!files.has(path)){
+    const url=URL.createObjectURL(file);files.set(path,{url,task:Promise.resolve(url)})
+   }
+   setReply(null);status.textContent='';if(!opt.due)loadThread('latest')
+  }
   c.k==='room'?refreshRooms():refresh()
  }catch{if(current(c))status.textContent='Не удалось отправить вложение. Попробуйте ещё раз.'}
  finally{uploading=false;if(current(c))signal(null)}
@@ -1089,6 +1120,7 @@ $('#attach-btn').addEventListener('click',()=>{
  selectMedia('chat',(file,how,opt)=>{
   const c=picking;picking=null;
   if(!c||!current(c))return;
+  if(how==='location')return shareLocation(sb,c,peer?.display_name||activeRoom?.title,()=>{if(current(c))loadThread('latest')},()=>current(c)&&unlocked);
   if(how==='image'&&!/^image\/(jpeg|png|gif|webp|avif)$/i.test(file.type)){
    postImage(file).then(src=>fetch(src)).then(res=>res.blob()).then(blob=>upload(blob,'photo',c,opt)).catch(()=>hint('Не удалось открыть фото. Выберите JPG или PNG.'));return
   }
@@ -1120,10 +1152,20 @@ function cancelVoice(send=false){
  r.cam?.close();closeStage();
  $('#voice-bar').hidden=true;$('#message-form').hidden=false;signal(null)
 }
+const pauseRec=document.createElement('button');
+pauseRec.type='button';pauseRec.id='rec-pause';pauseRec.hidden=true;$('#voice-send').before(pauseRec);
+pauseRec.onclick=()=>{
+ const r=recording;if(!r||!r.locked||r.ended)return;
+ if(r.rec.state==='recording'){
+  r.rec.pause();r.paused=Date.now();pauseRec.textContent='Продолжить';signal(null)
+ }else if(r.rec.state==='paused'){
+  r.start+=Date.now()-r.paused;r.paused=0;r.rec.resume();pauseRec.textContent='Пауза';signal(r.video?'round':'voice')
+ }
+};
 function lockVoice(){
  if(gesture)gesture.locked=true;
  if(!recording)return;
- recording.locked=true;$('#voice-tip').textContent='Запись закреплена';$('#voice-send').hidden=false
+ recording.locked=true;pauseRec.hidden=false;pauseRec.textContent=recording.paused?'Продолжить':'Пауза';$('#voice-tip').textContent='';$('#voice-send').hidden=false
 }
 async function startVoice(touch=null){
  const c=thread(),g=generation,video=roundMode;if(!c||recording||requestingMic||uploading)return;
@@ -1146,15 +1188,15 @@ async function startVoice(touch=null){
    if(r.send&&current(c)&&generation===g)upload(new Blob(parts,{type:(rec.mimeType||parts[0]?.type||(video?'video/mp4':'audio/mp4')).split(';')[0]}),video?'round':'voice',c)
   };
   rec.onerror=()=>{if(recording===r){cancelVoice();hint('Запись прервана.')}};
-  rec.start(1000);recording=r;closeStickers();signal(video?'round':'voice');$('#message-status').textContent='';
+  rec.start(1000);recording=r;pauseRec.hidden=true;closeStickers();signal(video?'round':'voice');$('#message-status').textContent='';
   $('#message-form').hidden=true;$('#voice-bar').hidden=false;$('#voice-time').textContent='0:00';
   $('#voice-tip').textContent='↑ Закрепить';$('#voice-send').hidden=true;
   if(r.locked)lockVoice();
 
   r.timer=setInterval(()=>{
-   const n=Math.floor((Date.now()-start)/1000);
+   const n=Math.floor(((r.paused||Date.now())-r.start)/1000);
    $('#voice-time').textContent=formatSeconds(n);
-   if(n>=(video?120:1800)){clearInterval(r.timer);lockVoice();if(rec.state==='recording')rec.pause();stream.getTracks().forEach(t=>t.enabled=false);$('#voice-tip').textContent='Лимит';signal(null)}
+   if(n>=(video?120:1800)){clearInterval(r.timer);lockVoice();r.ended=true;pauseRec.hidden=true;if(rec.state==='recording')rec.pause();stream.getTracks().forEach(t=>t.enabled=false);$('#voice-tip').textContent='Лимит';signal(null)}
   },200)
  }catch(e){cam?.close();stream?.getTracks().forEach(t=>t.stop());closeStage();hint(e.message==='unsupported'?'Браузер не поддерживает запись.':video?'Проверьте доступ к камере и микрофону.':'Проверьте доступ к микрофону.')}
  finally{requestingMic=false}
@@ -1206,11 +1248,11 @@ function voicePlayer(slot,el,m){
    sampled=true;let ctx;
    try{
     const blob=await (await fetch(el.src)).blob();if(blob.size>3500000)return;
-    const AC=window.AudioContext||window.webkitAudioContext;ctx=new AC({sampleRate:12000});
+    ctx=new OfflineAudioContext(1,1,12000);
     const buffer=await ctx.decodeAudioData(await blob.arrayBuffer()),samples=buffer.getChannelData(0),part=Math.floor(samples.length/bars.length);
     const peaks=bars.map((_,i)=>{let peak=0;for(let n=0;n<part;n+=4)peak=Math.max(peak,Math.abs(samples[i*part+n]));return Math.sqrt(peak)});
     const max=Math.max(.001,...peaks);bars.forEach((b,i)=>b.style.height=4+peaks[i]/max*22+'px')
-   }catch{}finally{ctx?.close().catch(()=>{})}
+   }catch{}
   }
  };
  el.onplay=()=>{toggle.textContent='Ⅱ';toggle.ariaLabel='Пауза'};
@@ -1222,13 +1264,13 @@ function voicePlayer(slot,el,m){
  box.append(el);slot.replaceChildren(box);redraw()
 }
 
-let menuId=null,hold=null;
+let menuId=null,hold=null,menuOrigin=0;
 function hideMenu(){clearTimeout(hold);$('#msg-menu').hidden=true;menuId=null;threadMenu=null}
 function showMenu(m,x,y){
  const menu=$('#msg-menu'),own=m.sender_id===user.id;
- threadMenu=null;menuId=m.id;
- const options=[['copy','Копировать'],['favorite','В избранное'],['forward','Переслать']];if(!$('#private-compose').hidden)options.unshift(['reply','Ответить']);
- if(own&&!m.media&&!isSticker(m.body))options.push(['edit','Изменить']);
+ threadMenu=null;menuId=m.id;menuOrigin=viewBox.scrollTop;
+ const options=m.live_geo?[]:[['copy','Копировать'],['favorite','В избранное'],['forward','Переслать']];if(!$('#private-compose').hidden)options.unshift(['reply','Ответить']);
+ if(own&&!m.media&&!m.live_geo&&!m.forwarded&&!isSticker(m.body))options.push(['edit','Изменить']);
  if(m.media)options.push(['save','Скачать']);
  if(!threadRows.has(m.id)&&!m.media)options.unshift(['view','Посмотреть']);
  if(own||peer||activeRoom?.owner_id===user.id)options.push(['pin',m.pinned_at?'Открепить':'Закрепить']);
@@ -1236,6 +1278,65 @@ function showMenu(m,x,y){
  putMenu('<div class="mark-strip">'+marks.map(mark=>'<button data-emoji="'+mark+'">'+mark+'</button>').join('')+'</div><div class="menu-name">'+new Date(m.created_at).toLocaleString(locale(),{dateStyle:'medium',timeStyle:'short'})+'</div>'+options.map(menuItem).join(''),x,y);
 }
 const listBox=$('#private-messages');
+// Keep the editor independent from network latency. A retry uses the original message ID.
+const sending=new Map();
+let reconcileTimer;
+function paintSending(){
+ for(const row of listBox.querySelectorAll('.nx-sending'))row.remove();
+ for(const [id,entry] of sending){
+  if(!current(entry.c))continue;
+  if(threadRows.has(id)){sending.delete(id);continue}
+  if(windowState.after)continue;
+  listBox.querySelector('.empty-search')?.remove();
+  const el=document.createElement('div');el.className='private-msg out nx-sending';
+  el.innerHTML='<div class="private-bubble"><span></span><time></time></div>';
+  el.querySelector('span').textContent=entry.opt.hidden?'Скрытое сообщение':entry.msg.body;
+  const time=el.querySelector('time');
+  time.textContent=entry.error?'Не отправлено':entry.ack?'Отправлено':'Отправка…';
+  if(entry.error){
+   const retry=document.createElement('button');retry.textContent='Повторить';retry.onclick=()=>deliver(entry);
+   const clear=document.createElement('button');clear.ariaLabel='Убрать';clear.innerHTML=line('close');
+   clear.onclick=()=>{sending.delete(id);el.remove()};
+   time.append(retry,clear)
+  }
+  listBox.append(el)
+ }
+}
+async function deliver(entry){
+ const {c,msg,opt,g}=entry;
+ if(g!==generation||entry.busy)return;
+ entry.error=false;entry.busy=true;
+ paintSending();if(current(c))tail.end();
+ try{
+  const result=await transmit(c,{...msg},opt);
+  if(result.error&&result.error.code!=='23505')throw result.error;
+  if(g!==generation)return;
+  entry.ack=true;paintSending();
+  clearTimeout(reconcileTimer);
+  reconcileTimer=setTimeout(()=>{
+   if(g!==generation)return;
+   if(thread()&&[...sending.values()].some(e=>e.ack&&current(e.c)))loadThread('latest');
+   if(!liveReady){refresh();refreshRooms()}
+  },140);
+  setTimeout(()=>{if(sending.get(msg.id)===entry){sending.delete(msg.id);if(current(c))paintSending()}},45000)
+ }catch(err){
+  if(g!==generation)return;
+  entry.error=true;paintSending();hint(errText(err))
+ }finally{entry.busy=false}
+}
+function queueText(form){
+ const c=thread(),input=$('#message-body'),body=input.value.trim(),opt=form.optionsToSend||{};
+ form.optionsToSend=null;
+ if(!c||!body||!unlocked||!profile||locked())return;
+ if(getPrefs(c).blocked){hint('Сначала разблокируйте пользователя');return}
+ if(body.length>4000){hint('До 4000 символов в сообщении');return}
+ const msg={id:crypto.randomUUID(),body,reply_id:replyTo?.id||null,[c.k==='room'?'room_id':'recipient_id']:c.t};
+ const entry={g:generation,c,msg,opt};
+ input.value='';input.style.height='';drafts.delete(prefKey(c.k,c.t));setReply(null);signal(null);
+ $('#message-status').textContent='';
+ sending.set(msg.id,entry);deliver(entry)
+}
+
 const targetRow=e=>threadRows.get(e.target.closest('[data-message]')?.dataset.message);
 listBox.addEventListener('contextmenu',e=>{const m=targetRow(e);if(m){e.preventDefault();clearTimeout(hold);showMenu(m,e.clientX,e.clientY)}});
 listBox.addEventListener('keydown',e=>{const m=targetRow(e);if(m&&e.key==='F10'&&e.shiftKey){e.preventDefault();const b=e.target.getBoundingClientRect();showMenu(m,b.left,b.top)}});
@@ -1249,7 +1350,10 @@ listBox.addEventListener('pointermove',e=>{if(touchStart&&Math.hypot(e.clientX-t
 for(const type of ['pointerup','pointercancel'])document.addEventListener(type,()=>clearTimeout(hold));
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('#msg-menu'))hideMenu()},true);
 document.addEventListener('keydown',e=>{if(e.key==='Escape')hideMenu()});
-$('#private-scroll').addEventListener('scroll',hideMenu);
+// A delayed scroll event from positioning a row can arrive after the context menu opens.
+$('#private-scroll').addEventListener('scroll',()=>{
+ if(menuId&&Math.abs(viewBox.scrollTop-menuOrigin)>4)hideMenu()
+},{passive:true});
 window.addEventListener('resize',hideMenu);
 $('#msg-menu').addEventListener('click',async e=>{
  const btn=e.target.closest('button');if(!btn)return;
@@ -1287,7 +1391,30 @@ listBox.addEventListener('click',e=>{
   if(m&&canSee(m))lightbox([e.target.src],0,photoCaption(m))
  }
 });
-$('#pinned-bar').addEventListener('click',()=>{if(pin)jumpMessage(pin.id)});
+function paintPin(){
+ const bar=$('#pinned-bar');$('#pin-strip').hidden=bar.hidden=!pin;
+ if(!pin)return;
+ const number=pinsInChat.length>1?' · '+(pinsInChat.indexOf(pin)+1)+'/'+pinsInChat.length:'';
+ const html='<b>Закреплённое сообщение'+number+'</b><span>'+esc(preview(pin))+'</span>';
+ if(bar.dataset.id===pin.id&&bar.dataset.html===html)return;
+ bar.dataset.id=pin.id;bar.dataset.html=html;bar.innerHTML=html;
+ $('#pin-list').innerHTML=line('pin');
+ if(pin.media==='photo'&&!pin.hidden_body){
+  const id=pin.id;fetchFile(pin,thread()).then(url=>{
+   if(pin?.id===id&&!bar.querySelector('img')){const img=new Image();img.alt='';img.src=url;bar.prepend(img)}
+  }).catch(()=>{})
+ }
+}
+$('#pinned-bar').onclick=()=>{if(pin){jumpMessage(pin.id);if(pinsInChat.length>1){pin=pinsInChat[(pinsInChat.indexOf(pin)+1)%pinsInChat.length];paintPin()}}};
+$('#pin-list').onclick=()=>{
+ const d=popup('Закреплённые сообщения','<div class="nx-directory"></div>');
+ for(const m of pinsInChat){
+  const b=document.createElement('button');b.className='pick-person';
+  b.innerHTML='<span>'+esc(preview(m))+'<small>'+esc(fullDate(m.created_at))+'</small></span>'+line('pin');
+  b.onclick=()=>{d.close();jumpMessage(m.id)};d.querySelector('.nx-directory').append(b)
+ }
+};
+setInterval(()=>{if(unlocked&&thread()&&!locked())refreshGeo(sb)},6500);
 
 let currentPack=0;
 function closeStickers(){if(localAction==='sticker')signal(null);
@@ -1424,7 +1551,7 @@ async function scanQR(){
   const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
   if(run!==scannerRun||!dialog.open){stream.getTracks().forEach(t=>t.stop());return}
   scannerStream=stream;const video=$('#scanner-video');video.srcObject=stream;await video.play();
-  const jsQR=(await import('./vendor/scan.js?v=152')).default;
+  const jsQR=(await import('./vendor/scan.js?v=160')).default;
   if(run!==scannerRun)return;
   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});let last=0;
   const tick=t=>{if(run!==scannerRun||!dialog.open)return;if(t-last>150&&video.readyState>=2&&video.videoWidth){last=t;const scale=Math.min(1,640/video.videoWidth);canvas.width=Math.floor(video.videoWidth*scale);canvas.height=Math.floor(video.videoHeight*scale);ctx.drawImage(video,0,0,canvas.width,canvas.height);const frame=ctx.getImageData(0,0,canvas.width,canvas.height);const qr=jsQR(frame.data,frame.width,frame.height,{inversionAttempts:'dontInvert'});if(qr&&parsePair(qr.data)){
@@ -1481,7 +1608,7 @@ function showRelease(){
  if(document.hidden||busy||issuedCodes||document.querySelector('dialog[open]')||thread()||root.classList.contains('saved-mode')){
   releaseTimer=setTimeout(showRelease,4000);return
  }
- const dlg=popup('Вышла новая версия NEX '+v,'<div class="release-info"><img src="./icons/news.svg?v=152" width="56" alt=""><p>В списке чатов появилось «Избранное». Теперь можно выбрать фото и фон для каждого диалога, а при создании группы сначала задать название и фото.</p></div><div class="install-note"><strong>Как переустановить NEX на iPhone</strong><p>Если с экрана «Домой» запускается старая версия, сохраните черновики и проверьте, что помните пароль. После переустановки может потребоваться вход.</p><ol><li>Зажмите значок NEX и удалите веб‑приложение с экрана «Домой».</li><li>Откройте <a href="'+REDIRECT+'" target="_blank" rel="noopener">NEX в Safari</a> и нажмите «Поделиться».</li><li>Выберите «На экран Домой» → «Добавить». Откройте NEX с нового значка.</li></ol></div><label class="release-stop"><input type="checkbox">Больше не показывать</label><button class="form-primary">Понятно</button>');
+ const dlg=popup('Вышла новая версия NEX '+v,'<div class="release-info"><img src="./icons/news.svg?v=160" width="56" alt=""><p>Новые функции в чатах — плеер, несколько закреплений и тихая отправка. В настройках появились история звонков, контакты и код-пароль.</p></div><div class="install-note"><strong>Как переустановить NEX на iPhone</strong><p>Если с экрана «Домой» запускается старая версия, сохраните черновики и проверьте, что помните пароль. После переустановки может потребоваться вход.</p><ol><li>Зажмите значок NEX и удалите веб‑приложение с экрана «Домой».</li><li>Откройте <a href="'+REDIRECT+'" target="_blank" rel="noopener">NEX в Safari</a> и нажмите «Поделиться».</li><li>Выберите «На экран Домой» → «Добавить». Откройте NEX с нового значка.</li></ol></div><label class="release-stop"><input type="checkbox">Больше не показывать</label><button class="form-primary">Понятно</button>');
  dlg.classList.add('release-news');
  dlg.querySelector('.dismiss').hidden=true;
  dlg.oncancel=e=>e.preventDefault();
@@ -1503,6 +1630,9 @@ function drawLogins(){
  const wasBottom=timeline.scrollHeight-timeline.scrollTop-timeline.clientHeight<125;
  unread.hidden=!unverified.length;unread.textContent=unverified.length||'';
  unread.ariaLabel='Непрочитанных входов '+unverified.length;
+ if($('.folder.active')?.dataset.action==='unread'){
+  $('#service-row').hidden=unread.hidden;renderChats()
+ }
  $('#session-date').textContent=sessions[0]?clock(sessions[0].started):'';
  $('#session-preview').textContent=unverified.length?'Проверьте вход в аккаунт':sessions.length?'Нет новых входов':'Входы и безопасность аккаунта';
  const card=(d,full)=>{
@@ -1562,6 +1692,7 @@ function saved(){
  root.classList.remove('dm-mode','service-mode');root.classList.add('in-chat','saved-mode');
  $('#channel-row').classList.remove('selected');$('#service-row').classList.remove('selected');
  if(matchMedia('(max-width:700px)').matches&&location.hash!=='#dm')history.pushState({screen:'dm'},'','#dm');
+ const c={k:'saved',t:user.id};if(getPrefs(c).flagged||getPrefs(c).cleared)updatePref(c,{flagged:false,cleared:null});
  personal.open();renderChats()
 }
 
@@ -1633,7 +1764,7 @@ document.addEventListener('click',e=>{
   const send=form.querySelector('[type=submit]');send.disabled=true;
   try{
    if(button.dataset.photoFor==='room'){
-    form.avatarData=await encodeAvatar(file);
+    form.avatarData=await encodeAvatar(file,true);
     button.querySelector('.person-avatar').innerHTML='<img alt="Выбранное фото" src="'+form.avatarData+'">';form.querySelector('.red-x').hidden=false
    }else if(button.dataset.photoFor==='cover'){
     form.coverData=await postImage(file);showCover(form.querySelector('.profile-editor'),form.coverData)
@@ -1655,7 +1786,7 @@ function officialEditor(id=null){
  if(!canPublish())return;
  const post=id?posts.find(p=>p.id===String(id)):null;
  if(id&&!post)return;
- modal(post?'Редактировать публикацию':'Новая публикация','<div class="official-publish-as"><img src="./icons/news.svg?v=152" alt=""><span><strong>NEX NEWS '+badge('Официальный канал NEX')+'</strong><small>Публикация от имени канала</small></span></div><form id="nex-official-post">'+(post?'<input type="hidden" name="record_id" value="'+esc(post.id)+'">':'')+'<label class="form-field">Заголовок <small>необязательно</small><input type="text" name="title" maxlength="120" placeholder="Например, обновление NEX" value="'+esc(post?.title||'')+'"></label><button type="button" class="pick-cover" data-photo-for="official">'+sym('image')+' Добавить фото</button><div class="album-preview"></div><label class="form-field">Текст публикации<textarea name="body" rows="6" maxlength="12000" placeholder="Расскажите о новостях…">'+esc(post?.body||'')+'</textarea></label><p class="auth-note">Запись увидят все зарегистрированные пользователи мессенджера.</p>'+submit(post?'Сохранить изменения':'Опубликовать')+'</form>'+alt('close','Отмена'));
+ modal(post?'Редактировать публикацию':'Новая публикация','<div class="official-publish-as"><img src="./icons/news.svg?v=160" alt=""><span><strong>NEX NEWS '+badge('Официальный канал NEX')+'</strong><small>Публикация от имени канала</small></span></div><form id="nex-official-post">'+(post?'<input type="hidden" name="record_id" value="'+esc(post.id)+'">':'')+'<label class="form-field">Заголовок <small>необязательно</small><input type="text" name="title" maxlength="120" placeholder="Например, обновление NEX" value="'+esc(post?.title||'')+'"></label><button type="button" class="pick-cover" data-photo-for="official">'+sym('image')+' Добавить фото</button><div class="album-preview"></div><label class="form-field">Текст публикации<textarea name="body" rows="6" maxlength="12000" placeholder="Расскажите о новостях…">'+esc(post?.body||'')+'</textarea></label><p class="auth-note">Запись увидят все зарегистрированные пользователи мессенджера.</p>'+submit(post?'Сохранить изменения':'Опубликовать')+'</form>'+alt('close','Отмена'));
  albumEditor(post)
 }
 function officialDelete(id){
@@ -1696,7 +1827,7 @@ const pathsSocial={
 function glyph(key){return '<svg class="nex-line" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+pathsSocial[key]+'"/></svg>'}
 let onlinePeople=new Set(),prefsByThread=new Map(),threadMenu=null,replyTo=null;
 const prefKey=(k,t)=>k+':'+t;
-const getPrefs=c=>prefsByThread.get(prefKey(c.k,c.t))||{};
+const getPrefs=c=>prefsByThread.get(prefKey(c.k==='saved'?'dm':c.k,c.t))||{};
 const rowThread=x=>({k:x.action==='peer'?'dm':x.action,t:x.id});
 const rowPrefs=x=>getPrefs(rowThread(x));
 let onlineSeq=0,visitSeq=0,pushEndpoint=null,presenceTimer;
@@ -1726,28 +1857,95 @@ async function getOnline(){
   if(status)status.textContent=online?'в сети':btn.dataset.handle
  }
 }
+function controlsFor(c,name){
+ const prefs=getPrefs(c),dm=c.k==='dm';
+ const choose=(field,title,options)=>'<label>'+title+'<select name="'+field+'">'+options.map(([value,label])=>'<option value="'+value+'" '+(value===(prefs[field]||0)?'selected':'')+'>'+label+'</option>').join('')+'</select></label>';
+ const check=(field,label)=>'<label class="blur-toggle"><input type="checkbox" name="'+field+'" '+(prefs[field]?'checked':'')+'>'+label+'</label>';
+ const d=popup(name||'Настройки чата','<form class="nx-fields">'+(dm?check('contact','В моих контактах')+
+ choose('ringtone','Рингтон',[[0,'Обычный'],[1,'Мягкий'],[2,'Частый'],[3,'Низкий']])+
+ '<button type="button" class="form-alt">Послушать рингтон</button>':'')+
+ choose('ttl','Удалять мои новые сообщения',[[0,'Никогда'],[1,'Через сутки'],[7,'Через неделю'],[30,'Через 30 дней']])+
+ '<p>По таймеру сообщение исчезнет у всех, в том числе из сохранённых ссылок. Уже отправленные сообщения и отдельные копии останутся.</p>'+
+ (dm?check('blocked','Заблокировать пользователя')+'<p>Блокировка отключает личные сообщения и звонки в обе стороны. Общие группы останутся доступны.</p>':'')+
+ '<button class="form-primary">Сохранить</button></form>');
+ const form=d.querySelector('form');
+ if(dm)form.querySelector('.form-alt').onclick=()=>calls.previewRingtone(+form.elements.ringtone.value);
+ form.onsubmit=async ev=>{
+  ev.preventDefault();const submit=form.querySelector('.form-primary');submit.disabled=true;
+  const f=new FormData(form),patch={ttl:Number(f.get('ttl'))};
+  if(dm)Object.assign(patch,{contact:f.has('contact'),blocked:f.has('blocked'),ringtone:Number(f.get('ringtone'))});
+  if(await updatePref(c,patch)){d.close();hint('Настройки сохранены')}else submit.disabled=false
+ }
+}
+async function contactsControl(){
+ const own={k:'dm',t:user.id};
+ const d=popup('Контакты и звонки','<div class="nx-fields"><label class="blur-toggle"><input type="checkbox">Звонки только от контактов</label><p>Чтобы добавить человека, откройте его профиль и нажмите «Контакт и звонки».</p><div class="nx-directory"></div></div>');
+ const box=d.querySelector('input');box.checked=!!getPrefs(own).contacts_only;
+ box.onchange=async()=>{
+  box.disabled=true;
+  if(!await updatePref(own,{contacts_only:box.checked}))box.checked=!box.checked;
+  box.disabled=false
+ };
+ const items=[...prefsByThread.values()].filter(x=>x.kind==='dm'&&(x.contact||x.blocked));
+ if(!items.length)return;
+ const people=await sb.from('nex_profiles').select(columns).in('id',items.map(x=>x.target));
+ if(!d.open)return;
+ const list=d.querySelector('.nx-directory');
+ if(people.error){list.textContent='Не удалось загрузить список';return}
+ for(const p of people.data){
+  const c={k:'dm',t:p.id},b=document.createElement('button');b.className='pick-person';
+  b.innerHTML=avatar(p)+'<span>'+esc(p.display_name)+'<small>'+(getPrefs(c).blocked?'Заблокирован':'@'+esc(p.username))+'</small></span>';
+  b.onclick=()=>{d.close();controlsFor(c,p.display_name)};list.append(b)
+ }
+}
+async function callLog(){
+ const id=user.id,d=popup('История звонков','<div class="nx-directory">Загрузка…</div>');
+ const list=d.querySelector('.nx-directory');
+ const rows=await sb.from('nex_call_log').select('*').order('stamp',{ascending:false}).limit(150);
+ if(!d.open)return;
+ if(rows.error||!rows.data.length){list.textContent=rows.error?'Не удалось загрузить звонки':'Здесь появятся новые входящие, исходящие и пропущенные вызовы.';return}
+ const who=r=>r.caller===id?r.callee:r.caller;
+ const names=await sb.from('nex_profiles').select(columns).in('id',[...new Set(rows.data.map(who))]);
+ if(!d.open)return;
+ const people=new Map((names.data||[]).map(p=>[p.id,p]));
+ list.replaceChildren();
+ for(const r of rows.data){
+  const p=people.get(who(r)),out=r.caller===id;
+  const missed=!out&&r.state==='missed';
+  const label=missed?'Пропущенный':(out?'Исходящий':'Входящий')+({declined:' · отклонён',missed:' · без ответа',ringing:' · вызов'}[r.state]||'');
+  const b=document.createElement('button');b.className='pick-person';b.disabled=!p;
+  b.innerHTML=(p?avatar(p):'')+'<span>'+esc(p?.display_name||'Пользователь')+'<small class="'+(missed?'nx-missed':'')+'">'+label+' · '+(r.video?'видео':'аудио')+'</small><small>'+esc(fullDate(r.stamp))+'</small></span>'+calls.icon;
+  b.onclick=()=>{d.close();calls.choose(p)};list.append(b)
+ }
+}
+
 async function loadPrefs(){
  const g=generation,r=await sb.from('nex_thread_prefs').select('*').eq('actor',user.id);
  if(!r.error&&g===generation){prefsByThread=new Map(r.data.map(x=>[prefKey(x.kind,x.target),x]));renderChats()}
 }
 async function updatePref(c,patch){
  const g=generation;
- const r=await sb.from('nex_thread_prefs').upsert({kind:c.k,target:c.t,...patch},{onConflict:'actor,kind,target'}).select().single();
+ const kind=c.k==='saved'?'dm':c.k;
+ const r=await sb.from('nex_thread_prefs').upsert({kind,target:c.t,...patch},{onConflict:'actor,kind,target'}).select().single();
  if(g!==generation)return;
  if(r.error){notice('Чаты','Не удалось сохранить изменение.',null,{quiet:true});return}
- prefsByThread.set(prefKey(c.k,c.t),r.data);renderChats();
+ prefsByThread.set(prefKey(kind,c.t),r.data);renderChats();
  if(patch.cleared){if(current(c))closePeer();drafts.delete(prefKey(c.k,c.t))}
+ return true
 }
 function threadOptions(c,x,y){
- if(c.k==='saved'){hideMenu();personal?.edit(c);return}
+ const self=c.k==='saved';
  const p=getPrefs(c);hideMenu();threadMenu=c;
- const name=c.k==='room'?rooms.find(r=>r.id===c.t)?.title:chats.find(r=>r.person.id===c.t)?.person.display_name;
+ const name=self?'Избранное':c.k==='room'?rooms.find(r=>r.id===c.t)?.title:chats.find(r=>r.person.id===c.t)?.person.display_name;
  putMenu('<div class="menu-name">'+esc(name)+'</div>'+[
  ['camera','Фото и фон чата'],['folder','Папки с чатами'],['flag',p.flagged?'Снять отметку':'Пометить как новое'],['pin',p.pinned?'Открепить':'Закрепить'],
- ['mute',p.muted?'Включить уведомления':'Выключить уведомления'],['delete','Удалить у меня']].map(menuItem).join(''),x,y);
+ ...(!self?[['mute',p.muted?'Включить уведомления':'Выключить уведомления'],['edit',c.k==='room'?'Автоудаление':'Настройки чата']]:[]),['delete','Удалить у меня']].map(menuItem).join(''),x,y);
 }
 function channelGesture(container){
  let timer,origin,suppressUntil=0;
+ // Only swallow the click synthesized by the *same* long press.
+ container.addEventListener('pointerdown',()=>{suppressUntil=0},true);
+ document.addEventListener('keydown',e=>{if(e.key==='Escape')suppressUntil=0});
  const open=(row,e)=>{clearTimeout(timer);suppressUntil=Date.now()+650;threadOptions({k:row.dataset.nex==='peer'?'dm':row.dataset.nex,t:row.dataset.id},e.clientX,e.clientY)};
  container.addEventListener('contextmenu',e=>{const row=e.target.closest('.real-chat');if(row){e.preventDefault();open(row,e)}});
  container.addEventListener('pointerdown',e=>{const row=e.target.closest('.real-chat');if(!row||e.pointerType==='mouse')return;
@@ -1760,6 +1958,15 @@ channelGesture($('#real-chats'));
 async function chatCommand(c,cmd){
  if(cmd==='camera')return personal?.edit(c);
  if(cmd==='folder')return chooseFolder(c);
+ if(cmd==='edit')return controlsFor(c,c.k==='room'?rooms.find(x=>x.id===c.t)?.title:chats.find(x=>x.person.id===c.t)?.person.display_name);
+ if(cmd==='delete'&&c.k==='saved'){
+  const d=popup('Убрать «Избранное»?','<div class="nx-fields"><p>Чат исчезнет из списка до следующей заметки. Записи останутся доступны через «Новый чат» → «Избранное».</p><button class="form-primary">Убрать из списка</button></div>');
+  d.querySelector('.form-primary').onclick=async()=>{
+   if(await updatePref(c,{cleared:personal.savedRow().time||new Date().toISOString(),pinned:false,flagged:false})){
+    d.close();if(root.classList.contains('saved-mode'))closePeer()
+   }
+  };return
+ }
  const p=getPrefs(c);
  if(cmd==='delete'){
   const last=c.k==='dm'?chats.find(x=>x.person.id===c.t)?.last:roomLast.get(c.t);
@@ -1833,7 +2040,7 @@ function memberCount(r){
 function refreshHeader(r){
  const av=$('#peer-avatar');delete av.dataset.profileColor;av.style.removeProperty('--user-color');av.classList.remove('present');
  const pic=personal?.photo({k:'room',t:r.id})||roomPic(r);if(av.innerHTML!==pic)av.innerHTML=pic;
- $('#peer-name').textContent=r.title;$('#private-compose').hidden=r.kind==='channel'&&!canManage(r);statusLine();
+ $('#peer-name').innerHTML=esc(r.title)+'<small class="nx-kind">'+roomLabel(r).toLowerCase()+'</small>';$('#private-compose').hidden=r.kind==='channel'&&!canManage(r);statusLine();
  if($('#room-totals'))$('#room-totals').textContent=memberCount(r)
 }
 async function welcomeRooms(g){
@@ -1878,7 +2085,7 @@ async function react(m,mark){
 }
 function quote(m){
  const orig=threadRows.get(m.reply_id);
- return (m.forwarded?'<small class="forwarded">Пересланное сообщение</small>':'')+(m.reply_id?'<button class="quote" data-jump="'+m.reply_id+'">'+esc(orig?preview(orig).slice(0,120):'Перейти к сообщению')+'</button>':'')
+ return (m.forwarded?'<small class="forwarded">'+(m.forward_name?'Переслано от '+esc(m.forward_name):'Пересланное сообщение')+'</small>':'')+(m.reply_id?'<button class="quote" data-jump="'+m.reply_id+'">'+esc(orig?preview(orig).slice(0,120):'Перейти к сообщению')+'</button>':'')
 }
 let editing=null;
 function beginEdit(m){
@@ -1918,9 +2125,10 @@ function forward(m,card=null){
  modal(card?'Поделиться профилем':'Переслать',contact+'<p class="auth-note">'+(targets.length?'Выберите чат NEX и подтвердите отправку.':'Пока нет доступных чатов для отправки.')+'</p><div class="picker-list">'+targets.map((p,i)=>'<button type="button" class="pick-person" data-dest="'+i+'">'+p.icon+esc(p.name)+'</button>').join('')+'</div><p id="account-error" class="form-error"></p>'+(card?'<button class="form-alt" data-social="return">В профиль</button>':''));
  for(const b of dialog.querySelectorAll('[data-dest]'))b.onclick=()=>{
   const dest=targets[+b.dataset.dest];
-  modal('Отправить в «'+dest.name+'»?','<p class="auth-note">'+esc(preview(m).slice(0,130))+'</p><button class="form-primary" id="forward-send">'+(card?'Отправить профиль':'Переслать')+'</button>'+alt('close','Отмена')+'<p class="form-error" id="account-error"></p>');
+  modal('Отправить в «'+dest.name+'»?','<p class="auth-note">'+esc(preview(m).slice(0,130))+'</p>'+(!card&&(!m.forwarded||m.forward_name)?'<label class="blur-toggle"><input type="checkbox" id="hide-author">Скрыть имя отправителя</label>':'')+'<button class="form-primary" id="forward-send">'+(card?'Отправить профиль':'Переслать')+'</button>'+alt('close','Отмена')+'<p class="form-error" id="account-error"></p>');
   $('#forward-send').onclick=async e=>{
    const btn=e.target;btn.disabled=true;const row={id:crypto.randomUUID(),body:m.body,hidden_body:m.hidden_body||null,forwarded:!card,[dest.k==='room'?'room_id':'recipient_id']:dest.t};
+   if(!card&&$('#hide-author')&&!$('#hide-author').checked)row.forward_ref=m.id;
    let path;
    try{
     if(m.media){
@@ -1981,6 +2189,20 @@ function openRoom(r){leaveThread();closeStickers();
  if(matchMedia('(max-width:700px)').matches&&location.hash!=='#dm')history.pushState({screen:'dm'},'','#dm');renderChats();statusLine();roomMessages();readQueue();
 }
 
+function refreshRoomPicture(r){
+ const hero=$('.room-hero');if(!hero)return;
+ const html=personal?.photo({k:'room',t:r.id})||(safeAvatar(r)?roomPic(r):'');
+ const current=hero.querySelector(':scope>img,:scope>.person-avatar');
+ if(!current||current.dataset.snapshot===html)return;
+ const tmp=document.createElement('template');tmp.innerHTML=html||roomAvatar(r);
+ const next=tmp.content.firstElementChild;
+ next.dataset.snapshot=html;current.replaceWith(next);hero.onclick=null;
+ if(html){
+  next.alt='Открыть фото';next.tabIndex=0;next.setAttribute('role','button');
+  hero.onclick=e=>{if(!e.target.closest('.room-tools'))lightbox([next.src])};
+  next.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();next.click()}}
+ }
+}
 async function roomInfo(){
  const r=activeRoom,c=thread();if(!r)return;
  pickedMembers.clear();
@@ -2010,9 +2232,10 @@ async function roomInfo(){
   }).join('');
   const list=(manager?'<button id="add-members">'+line('plus')+'Добавить участников</button>':'')+entries;
   const muted=getPrefs(c).muted;
-  modal(roomLabel(r),'<div class="room-hero">'+(safeAvatar(r)?'<img alt="Фото" src="'+r.avatar_url+'">':roomAvatar(r))+
+  const picture=personal?.photo(c)||(safeAvatar(r)?roomPic(r):'');
+  modal(roomLabel(r),'<div class="room-hero">'+(picture||roomAvatar(r))+
    '<h3>'+esc(r.title)+'</h3><span id="room-totals">'+esc(memberCount(r))+'</span><div class="room-tools">'+tool('mute','bell',muted?'Вкл. звук':'Выкл. звук')+tool('search','find','Поиск')+(manager?tool('edit','edit','Изменить'):'')+(!owner?tool('leave','exit','Покинуть'):'')+'</div></div>'+
-   '<button class="setting-row" data-nex="chat-photo">'+sym('image')+' Фото и фон чата</button>'+sharedPanel(list)+(owner?'<button class="form-alt room-danger" data-room-act="delete">Удалить '+kind+'</button>':'')+'<p class="form-error" id="account-error"></p>');
+   '<button class="setting-row" data-nex="chat-photo">'+sym('image')+' Фото и фон чата</button><button class="setting-row" id="room-ttl">'+line('clock')+' Автоудаление</button>'+sharedPanel(list)+(owner?'<button class="form-alt room-danger" data-room-act="delete">Удалить '+kind+'</button>':'')+'<p class="form-error" id="account-error"></p>');
   wireShared(c);
   const edit=()=>{
    modal('Изменить '+kind,'<form id="room-editor">'+roomPhoto(r)+field('Название','title','text','maxlength="70" value="'+esc(r.title)+'"')+submit('Сохранить')+'</form><button class="form-alt" data-nex="peer-info">Назад</button>');
@@ -2030,7 +2253,8 @@ async function roomInfo(){
   if(manager)$('#add-members').onclick=()=>{
    pickedMembers.clear();modal('Добавить участников','<form id="nex-room-invite">'+memberPicker(ids)+submit('Добавить')+'</form><button class="form-alt" data-nex="peer-info">Назад</button>')
   };
-  if(safeAvatar(r))$('.room-hero img').onclick=()=>lightbox([r.avatar_url]);
+  $('#room-ttl').onclick=()=>controlsFor(c,r.title);
+  refreshRoomPicture(r);
   for(const button of dialog.querySelectorAll('[data-room-act],[data-admin],[data-kick]'))button.onclick=async()=>{
    if(!current(c))return;
    const {roomAct:action,admin,kick}=button.dataset,id=admin||kick||user.id;
@@ -2073,7 +2297,7 @@ async function onIncoming(m,kind){
  if(!unlocked||!m?.id||m.sender_id===user?.id||seenIncoming.has(m.id))return;
  seenIncoming.add(m.id);if(seenIncoming.size>500)seenIncoming.delete(seenIncoming.values().next().value);
  const origin={k:kind,t:m.room_id||m.sender_id};
- if(getPrefs(origin).muted)return;
+ if(m.silent||locked()||getPrefs(origin).muted)return;
  if(document.querySelector('.in-call[open]'))return;
  if(watching(origin)){playTone(true);return}
  const g=generation;
@@ -2104,7 +2328,7 @@ window.addEventListener('nex:channel-open',event=>{
  }
  renderChats()
 });
-function clearChats(){resetStories();resetPersonal();profileStamp=0;forgetMedia();calls.stop();liveReady=false;endSpeech();storedOpens.clear();revealed.clear();resetFolders();onlinePeople.clear();onlineSeq++;visitSeq++;pushEndpoint=null;clearTimeout(presenceTimer);presenceTimer=null;prefsByThread.clear();shownProfile=null;profileRun++;feedRows=[];pickedMembers.clear();roomDraft=null;clearTimeout(storyTimer);leaveThread();personal=null;drafts.clear();closeStickers();searchSeq++;clearTimeout(searchTimer);directory.clear();$('#people-results').replaceChildren();
+function clearChats(){stopSharing();sending.clear();resetStories();resetPersonal();profileStamp=0;forgetMedia();calls.stop();liveReady=false;endSpeech();storedOpens.clear();revealed.clear();resetFolders();onlinePeople.clear();onlineSeq++;visitSeq++;pushEndpoint=null;clearTimeout(presenceTimer);presenceTimer=null;prefsByThread.clear();shownProfile=null;profileRun++;feedRows=[];pickedMembers.clear();roomDraft=null;clearTimeout(storyTimer);leaveThread();personal=null;drafts.clear();closeStickers();searchSeq++;clearTimeout(searchTimer);directory.clear();$('#people-results').replaceChildren();
  previousDM=previousRooms='';
  peer=null;activeRoom=null;rooms=[];roomLast.clear();roomRefreshing=false;found=null;chats=[];lastRender='';refreshing=false;seenIncoming.clear();
  root.classList.remove('dm-mode','in-chat','service-mode');
@@ -2163,7 +2387,7 @@ async function syncSession(session){
   calls.start(sb,id,async caller=>{
    const known=chats.find(x=>x.person.id===caller);
    return known?.person||(await sb.from('nex_profiles').select('id,display_name,avatar_url').eq('id',caller).maybeSingle()).data
-  },()=>recentChats().map(x=>x.person));
+  },()=>recentChats().map(x=>x.person),id=>getPrefs({k:'dm',t:id}).ringtone||0);
   pulse();reviewLogins();releaseTimer=setTimeout(showRelease,1150);
   channel=sb.channel('nex-'+id+'-'+g)
     .on('postgres_changes',{event:'*',schema:'public',table:'nex_saved'},()=>{if(g===generation)personal?.changed()})
@@ -2203,7 +2427,7 @@ async function boot(){
  try{
   prepareConnection(KEY);
   if(!hasSessionHint()&&!location.hash&&!location.search.includes('code='))welcome();
-  const {createClient}=await import('./vendor/supabase-js.js?v=152');
+  const {createClient}=await import('./vendor/supabase-js.js?v=160');
   sb=createClient(URL_BASE,KEY,{global:{fetch:nexFetch},auth:{storageKey:'sb-gngipfezkloewlwmpqer-auth-token',storage:window.localStorage,flowType:'pkce',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
   sb.auth.onAuthStateChange((event,session)=>{
    if(event==='PASSWORD_RECOVERY'){recovering=true;setTimeout(()=>syncSession(session),0);return}
@@ -2240,6 +2464,9 @@ document.addEventListener('click',async e=>{
    case'pack':openStickers(Number(b.dataset.pack));break;
    case'send-sticker':await sendSticker(Number(b.dataset.pose));break;
    case'account':account();break;
+   case'log':await callLog();break;
+   case'contacts-control':await contactsControl();break;
+   case'local-pin':lockSettings();break;
 
    case'official-compose':officialEditor();break;
    case'official-edit':officialEditor(b.dataset.id);break;
@@ -2309,6 +2536,7 @@ document.addEventListener('submit',async e=>{
  e.preventDefault();if(busy)return;
  if(!sb){error('Подключаемся к NEX. Повторите через несколько секунд.');return}
  if(!unlocked&&!['nex-desktop-login','nex-signup','nex-login','nex-reset','nex-recover','nex-new-password','nex-profile','nex-mfa'].includes(formId))return;
+ if(formId==='message-form'&&!editing&&!form.optionsToSend?.due){queueText(form);return}
  busy=true;const btn=form.querySelector('button[type=submit]');if(btn)btn.disabled=true;const d=new FormData(form);error('');
  try{
   if(formId==='nex-signup'){
@@ -2483,6 +2711,7 @@ document.addEventListener('change',async e=>{
 });
 // An outbox row belongs to its sender. Only the server may release it.
 async function transmit(c,msg,opt={}){
+ if(opt.silent)msg.silent=true;
  if(opt.hidden){msg.hidden_body=msg.body;msg.body='Скрытое сообщение'}
  if(opt.due)msg.due=opt.due;
  const r=await sb.from(opt.due?'nex_outbox':msgTable(c)).insert(msg);

@@ -12,6 +12,7 @@ export function highlighted(s,q){
  return result+escape(value.slice(prev))
 }
 const curves={
+ quiet:'<path d="M5 5 19 19M7 9v2l-3 6h12M9 5a5 5 0 0 1 8 4v3M10 20q2 2 4 0"/>',
  back:'<path d="m15 6-6 6 6 6"/>',
  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
  eye:'<path d="M3 3l18 18M10 5.3a11 11 0 0 1 11 6.7 16 16 0 0 1-3 4m-2.5 2A11 11 0 0 1 3 12c.5-1.6 2-3.4 3.6-4.8M10 10a3 3 0 0 0 4 4"/>',
@@ -40,7 +41,7 @@ export function attachMenu(btn,fire,canHide=true){
   clearTimeout(timer);
   if(!btn.isConnected||btn.disabled||btn.closest('.is-editing')||document.querySelector('.send-options'))return;
   block=true;
-  const actions=[...(canHide?[['eye','Скрыть и отправить']]:[]),['clock','Отправить позже'],['send','Отправить сейчас']];
+  const actions=[...(canHide?[['eye','Скрыть и отправить']]:[]),['quiet','Отправить без звука'],['clock','Отправить позже'],['send','Отправить сейчас']];
   const d=popup('Отправка','<div class="send-options">'+actions.map(([key,label])=>'<button type="button" data-send-mode="'+key+'">'+line(key)+label+'</button>').join('')+'</div>');
   // A held finger may end over an option that was not there on pointerdown.
   // Never apply that synthetic click to a delivery action.
@@ -52,14 +53,14 @@ export function attachMenu(btn,fire,canHide=true){
   const act=opt=>{d.close();if(btn.isConnected)fire(opt)};
   d.querySelector('.send-options').onclick=e=>{
    const mode=e.target.closest('button')?.dataset.sendMode;if(!mode)return;
-   if(mode!=='clock')return act({hidden:mode==='eye'});
+   if(mode!=='clock')return act({hidden:mode==='eye',silent:mode==='quiet'});
    const local=ms=>{const t=new Date(ms);return new Date(+t-t.getTimezoneOffset()*60000).toISOString().slice(0,16)};
    d.querySelector('strong').textContent='Отправить позже';
-   d.querySelector('.send-options').outerHTML='<form class="plan-message"><label>Дата и время на устройстве<input required type="datetime-local" value="'+local(Date.now()+3600000)+'" min="'+local(Date.now()+60000)+'"></label>'+(canHide?'<label class="blur-toggle"><input type="checkbox">Скрыть под размытием</label>':'')+'<p class="auth-note">Сообщение отправится, даже если закрыть NEX.</p><button class="form-primary" type="submit">Запланировать</button></form>';
+   d.querySelector('.send-options').outerHTML='<form class="plan-message"><label>Дата и время на устройстве<input required type="datetime-local" value="'+local(Date.now()+3600000)+'" min="'+local(Date.now()+60000)+'"></label>'+(canHide?'<label class="blur-toggle"><input type="checkbox" name="hidden">Скрыть под размытием</label>':'')+'<label class="blur-toggle"><input type="checkbox" name="quiet">Без звука</label><p class="auth-note">Сообщение отправится, даже если закрыть NEX.</p><button class="form-primary" type="submit">Запланировать</button></form>';
    d.querySelector('form').onsubmit=ev=>{
     ev.preventDefault();const due=new Date(d.querySelector('input').value);
     if(!(due>Date.now())){d.querySelector('p').textContent='Выберите время в будущем';return}
-    act({hidden:!!d.querySelector('[type=checkbox]')?.checked,due:due.toISOString()})
+    act({silent:d.querySelector('[name=quiet]').checked,hidden:!!d.querySelector('[name=hidden]')?.checked,due:due.toISOString()})
    }
   }
  }

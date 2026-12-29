@@ -77,7 +77,7 @@ window.showMedia=async()=>{
  for(const media of ['photo','round'])threadData.push({id:'m'+media,sender_id:'me',body:media,media,created_at:postTime});
  await loadThread();
 };
-window.group=()=>{const r={id:'g1',owner_id:'me',kind:'group',title:'Прогулки по Москве',stats:{members:2,online:2,manager:true}};rooms=[r];openRoom(r);return roomInfo()};
+window.group=()=>{const r={id:'g1',owner_id:'me',kind:'group',avatar_url:partner.avatar_url,title:'Прогулки по Москве',stats:{members:2,online:2,manager:true}};rooms=[r];openRoom(r);return roomInfo()};
 const make=async(n,i)=>{
   const image=new Image(),canvas=document.createElement('canvas');
   canvas.width=canvas.height=240;
@@ -287,6 +287,8 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  await page.locator('#attach-btn').click();
  await page.waitForSelector('dialog.media-picker[open]');
 
+ await page.locator('.media-picker section>p').click();
+ assert(await page.locator('.media-picker').isVisible());
  await page.locator('.picker-close').click();
  await page.locator('#mic-btn').click();
  assert(await page.locator('#float-hint').isVisible());
@@ -305,6 +307,10 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
   await touch('touchEnd');
   await page.waitForSelector('#voice-send');
   if(video){
+   await page.locator('#rec-pause').click();
+   assert.equal(await page.locator('#rec-pause').textContent(),'Продолжить');
+   await page.locator('#rec-pause').click();
+   assert.equal(await page.locator('#rec-pause').textContent(),'Пауза');
    const rec=await page.locator('#camera-preview').boundingBox();
    assert(rec.height>=805&&rec.width>=410);
    await page.locator('#flip-camera').click();
@@ -446,6 +452,15 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  await page.locator('.plan-message button').click();
  await page.waitForFunction(()=>window.sent.some(m=>m.due&&m.body==='Напоминание'));
  console.log('Search, highlights, hidden text and delayed delivery request passed');
+ for(const hide of [false,true]){
+  await page.locator('[data-message=m3] .private-bubble').click({button:'right'});
+  await page.locator('#msg-menu [data-cmd=forward]').click();
+  await page.locator('[data-dest]').first().click();
+  if(hide)await page.locator('#hide-author').check();
+  await page.locator('#forward-send').click();
+  assert.equal(await page.evaluate(()=>window.sent.at(-1).forward_ref),hide?undefined:'m3');
+ }
+ console.log('Forward with and without original identity passed');
  await page.locator('[data-nex=back]').click();
  await page.evaluate(()=>window.stories());
  await page.waitForSelector('[data-author=p1]');
@@ -624,6 +639,9 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  await page.evaluate(()=>window.group());
  await page.waitForSelector('.room-person [data-kick]');
  await shot('group');
+ await page.locator('.room-hero>img').click({position:{x:45,y:45}});
+ await page.waitForSelector('.lightbox img');
+ await page.locator('.lightbox .dismiss').click();
  await page.locator('[data-admin]').click();
  await page.waitForSelector('.pulse-dialog .form-primary');
  await page.locator('.pulse-dialog .dismiss').click();

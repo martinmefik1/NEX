@@ -75,7 +75,8 @@ export function audioBar(el,name,kind){
   paint()
  });
  for(const event of ['timeupdate','pause','ratechange'])el.addEventListener(event,paint);
- el.addEventListener('ended',()=>{if(playing===el)stopPlayback()})
+ el.addEventListener('ended',()=>{if(playing===el)stopPlayback()});
+ el.addEventListener('pause',()=>{if(playing===el&&!el.ref)selectPreview()})
 }
 window.addEventListener('nex:locked',stopPlayback);
 window.addEventListener('nex:call-start',stopPlayback);
@@ -84,7 +85,7 @@ const rounds=new Set();
 let mutedPreview=null,foreground=null;
 function selectPreview(){
  let selected;
- if(flow.auto&&!document.hidden&&!foreground&&!playing&&!document.documentElement.dataset.locked){
+ if(flow.auto&&!document.hidden&&!foreground&&(!playing||playing.paused)&&!document.documentElement.dataset.locked){
   for(const entry of rounds){
    if(!entry.v.isConnected||!entry.visible||entry.v.closest('[inert]')||entry.v.closest('dialog:not([open])'))continue;
    if(document.querySelector('dialog[open]')&&!entry.v.closest('dialog[open]'))continue;
@@ -97,7 +98,7 @@ function selectPreview(){
 }
 const roundObserver=new IntersectionObserver(entries=>{
  for(const x of entries){const item=x.target.ref;if(!item)continue;item.visible=x.isIntersecting&&x.intersectionRatio>.25;item.ratio=x.intersectionRatio;
- if(!item.visible&&foreground===item&&playing!==item.v)item.reset()
+ if(!item.visible&&foreground===item&&playing!==item.v&&!item.v.closest('#private-messages'))item.reset()
  }
  selectPreview()
 },{threshold:[0,.26,.6,.95]});

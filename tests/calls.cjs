@@ -198,7 +198,14 @@ const path=require('path');
    if(via){
     await Promise.all([a,other,c,d].map(async p=>{
      await p.evaluate(()=>inboundSamples.clear());
-     await p.waitForFunction(()=>inboundSamples.size===3,null,{timeout:8500});
+     try{
+      await p.waitForFunction(()=>inboundSamples.size===3,null,{timeout:8500});
+     }catch(err){
+      console.log('Relay input counts and local track states',await Promise.all([a,other,c,d].map(tab=>tab.evaluate(()=>({
+       inputs:inboundSamples.size,mic:document.querySelector('.near')?.srcObject?.getAudioTracks().map(t=>[t.readyState,t.muted,t.enabled]),sources:[...inboundSamples.keys()].map(n=>n.context.state)
+      })))));
+      throw err
+     }
     }));
     console.log('All 12 inbound relay audio paths have non-silent samples, one output per listener passed')
    }

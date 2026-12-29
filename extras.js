@@ -21,7 +21,12 @@ export function unlockSound(){
  }catch{}
 }
 let releaseTimer;
-export function releaseSound(){
+export function endCallAudio(){
+ clearTimeout(releaseTimer);
+ const prev=context;context=null;primed=false;
+ if(prev&&prev.state!=='closed')prev.close().catch(()=>{})
+}
+function releaseSound(){
  clearTimeout(releaseTimer);
  releaseTimer=setTimeout(()=>{
   if(!document.querySelector('.in-call[open]')&&context?.state==='running')context.suspend().catch(()=>{})

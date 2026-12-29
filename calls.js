@@ -1,6 +1,6 @@
 import {popup,line} from './pulse.js?v=160';
 import {hint} from './capture.js?v=160';
-import {unlockSound,releaseSound} from './extras.js?v=160';
+import {unlockSound,endCallAudio} from './extras.js?v=160';
 import {flow} from './flow.js?v=160';
 const phone='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.85"><path d="M5 3h3l2 5-2.6 2A16 16 0 0 0 14 16.6l2-2.6 5 2v3c0 1-1 2-2 2C10 20 4 14 3 5c0-1 1-2 2-2Z"/></svg>';
 const cam='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.85"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-4v12l-6-4"/></svg>';
@@ -155,7 +155,7 @@ function leave(s,message,report=true){
  s.warm?.close();
  if(s.deviceChange)navigator.mediaDevices?.removeEventListener?.('devicechange',s.deviceChange);
  s.edges.forEach(free);s.source?.then(src=>src.close()).catch(()=>{});
- stop(s.stream);releaseSound();s.modal.close();s.modal.remove();
+ stop(s.stream);endCallAudio();s.modal.close();s.modal.remove();
  window.dispatchEvent(new Event('nex:call-ended'));
  if(message)hint(message);checkAt=Date.now()+1300
 }

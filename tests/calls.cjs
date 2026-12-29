@@ -80,6 +80,7 @@ const path=require('path');
     calls.start(client,fixture.me.user.id,async()=>people[0]);window.target=fixture.other
    }else{
     const client={rpc:async(op,p)=>{
+     if(op==='nex_services')return {data:false};
      const response=await exchange(p);
      if(window.lost===p.op){window.lost=null;window.recoveries++;return {error:{message:'Failed to fetch',code:''}}}
      return response
@@ -145,6 +146,15 @@ const path=require('path');
   const started=Date.now();
   await accept(other);
   await Promise.all([a,other].map(p=>stats(p,1,video,via)));
+  if(!live&&video){
+   await a.locator('[data-fold]').click();await a.waitForSelector('.nx-folded[open]');
+   assert.equal(await a.locator('.in-call').evaluate(el=>el.matches(':modal')),false);
+   await a.locator('[data-fold]').click();await a.waitForSelector('dialog.in-call:modal');
+   await a.locator('[data-options]').click();
+   await a.locator('.nx-call-options input[type=range]').first().fill('73');
+   await a.locator('[data-options]').click();
+   console.log('Call minimization and participant level controls passed');
+  }
   console.log('Both sides playing after answer in ms',Date.now()-started,'video',video,'relay',via);
   if(mockOutput){
    for(const p of [a,other])assert.equal(await p.evaluate(()=>window.recoveries),1);

@@ -1,12 +1,13 @@
-import {popup,line} from './pulse.js?v=161';
-import {hint} from './capture.js?v=161';
-import {unlockSound,endCallAudio} from './extras.js?v=161';
-import {flow} from './flow.js?v=161';
+import {meeting} from './meeting.js?v=170';
+import {popup,line} from './pulse.js?v=170';
+import {hint} from './capture.js?v=170';
+import {unlockSound,endCallAudio} from './extras.js?v=170';
+import {flow} from './flow.js?v=170';
 const phone='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.85"><path d="M5 3h3l2 5-2.6 2A16 16 0 0 0 14 16.6l2-2.6 5 2v3c0 1-1 2-2 2C10 20 4 14 3 5c0-1 1-2 2-2Z"/></svg>';
 const cam='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.85"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-4v12l-6-4"/></svg>';
 const mic='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.85"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v4"/></svg>';
 const flip='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"><path d="M3 9a9 9 0 0 1 16-3l1 2m0-5v5h-5m6 7a9 9 0 0 1-16 3l-1-2m0 5v-5h5"/></svg>';
-import {makeSource,streamRelay,prepareRelay} from './relay.js?v=161';
+import {makeSource,streamRelay,prepareRelay} from './relay.js?v=170';
 const svg=d=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.85"><path d="'+d+'"/></svg>';
 const output=svg('M3 9h4l5-4v14l-5-4H3z M16 8q4 4 0 8 M19 4q7 8 0 16');
 const people=svg('M15 20a7 7 0 0 0-14 0 M12 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M15 10h8m-4-4v8');
@@ -138,17 +139,17 @@ function relayOutput(s,e){
   }}
  }
  e.mix=s.mix;e.mix.users++;e.player=e.mix.player;
- return e.mix.input
+ e.gain=s.ctx.createGain();e.gain.gain.value=e.volume??1;e.gain.connect(e.mix.input);return e.gain
 }
 function free(edge){
- edge.dead=true;edge.pc?.close();edge.relay?.();clearTimeout(edge.batching);
+ edge.gain?.disconnect();edge.dead=true;edge.pc?.close();edge.relay?.();clearTimeout(edge.batching);
  if(edge.mix){if(--edge.mix.users===0)edge.mix.close()}
  else{edge.player.pause();edge.player.srcObject=null}
  edge.tile.remove()
 }
 function leave(s,message,report=true){
  if(!s||s!==active)return;
- active=null;silence(s);
+ s.features?.close();active=null;silence(s);
  if(s.priorAudioType)try{navigator.audioSession.type=s.priorAudioType}catch{}
  clearInterval(s.clock);clearTimeout(s.noteTimer);
  if(report&&(s.sent||s.entering))rpc('leave',s.id).catch(()=>{});
@@ -182,7 +183,7 @@ function panel(p,video,incoming,id){
  const end=()=>leave(s,'Звонок завершён');
  s.hang=()=>s.control('end-call',s.phase==='incoming'?'Отклонить':s.phase==='connected'?'Завершить':'Отмена',phone,end);
  modal.oncancel=e=>{e.preventDefault();if(!$('.call-sheet').hidden)$('.call-sheet').hidden=true;else end()};
- modal.addEventListener('close',()=>{if(s===active)end()});modal.addEventListener('keydown',e=>e.stopPropagation());
+ modal.addEventListener('close',()=>{if(s.switching)s.switching--;else if(s===active)end()});modal.addEventListener('keydown',e=>e.stopPropagation());
  s.hang();
  $('.hear').onclick=()=>{unlockSound();$('.hear').hidden=true;if(s.ringer)s.retryTone();s.edges.forEach(e=>play(s,e))};
  if(incoming){s.control('answer-call','Ответить',video?cam:phone,()=>join(s));ring(s,true)}
@@ -350,6 +351,7 @@ function controls(s){
   const t=stream.getTracks().find(x=>x.kind===kind);if(!t)return;
   t.enabled=!t.enabled;b.classList.toggle('off',!t.enabled);b.setAttribute('aria-pressed',String(!t.enabled));
   if(kind==='video'){
+   if(s.rawVideo)s.rawVideo.enabled=t.enabled;
    $('.near').hidden=!t.enabled;
    s.source?.then(source=>source.resetCamera()).catch(()=>{})
   }
@@ -361,7 +363,7 @@ function controls(s){
   const v=s.control('video-call','Камера',cam,()=>toggle('video',v));
   v.setAttribute('aria-pressed','false');
   const change=s.control('swap-call','Сменить',flip,async()=>{
-   if(change.disabled)return;change.disabled=true;let next;const changed=[];const track=stream.getVideoTracks()[0];
+   if(s.fxMode)return s.message('Сначала верните оригинал в меню фона');if(change.disabled)return;change.disabled=true;let next;const changed=[];const track=stream.getVideoTracks()[0];
    try{
     next=await navigator.mediaDevices.getUserMedia({video:camera({exact:s.front?'environment':'user'}),audio:false});
     if(active!==s){stop(next);return}
@@ -442,7 +444,7 @@ function attach(s,l){
  const peer=uid===l.a?l.b:l.a;
  const tile=document.createElement('div');tile.className='call-tile';
  const name=s.members.find(p=>p.id===peer)?.name||'NEX';
- tile.innerHTML='<i>'+avatar({name})+'</i>'+(s.video?'<video playsinline autoplay class="far"></video>':'<audio autoplay class="far"></audio>')+'<canvas hidden></canvas><span>'+esc(name)+'</span>';
+ tile.innerHTML='<i>'+avatar({name})+'</i>'+'<video playsinline autoplay class="far"></video>'+'<canvas hidden></canvas><span>'+esc(name)+'</span>';
  s.$('.participants').append(tile);
  const e={id:l.id,peer,tile,player:tile.querySelector('.far'),canvas:tile.querySelector('canvas'),chain:Promise.resolve(),ice:0,queue:[],fallbackAt:Date.now()+3500};
  if(!l.via)routeNewPlayer(s,e.player);
@@ -456,7 +458,8 @@ async function negotiate(s,e,l){
   const incoming=new MediaStream();
   pc.ontrack=({track,streams})=>{
    if(e.via||e.dead)return;
-   const stream=streams?.[0]||incoming;
+   if(track.kind==='video'&&!s.video)return;
+   const stream=incoming;
    if(!stream.getTrackById(track.id))stream.addTrack(track);
    if(e.player.srcObject!==stream)e.player.srcObject=stream;
    play(s,e);
@@ -484,6 +487,7 @@ async function negotiate(s,e,l){
   };
   pc.onconnectionstatechange=pc.oniceconnectionstatechange=change;
   for(const t of s.stream.getTracks())pc.addTrack(t,s.stream);
+  if(!s.video&&uid===l.a)pc.addTransceiver?.('video',{direction:'sendrecv',streams:[s.stream]});
   if(uid===l.a){
    await pc.setLocalDescription(await pc.createOffer());
    await signal(s,e,'offer',{sdp:pc.localDescription.sdp})
@@ -493,6 +497,10 @@ async function negotiate(s,e,l){
  if(!pc.remoteDescription){
   if(uid===l.b&&l.offer){
    await pc.setRemoteDescription({type:'offer',sdp:l.offer});
+   if(!s.video){
+    const future=pc.getTransceivers().find(t=>t.receiver.track.kind==='video'&&t.mid!==null);
+    if(future){future.direction='sendrecv';future.sender.setStreams?.(s.stream)}
+   }
    await pc.setLocalDescription(await pc.createAnswer());
    await signal(s,e,'answer',{sdp:pc.localDescription.sdp})
   }else if(uid===l.a&&l.answer)await pc.setRemoteDescription({type:'answer',sdp:l.answer})
@@ -531,7 +539,7 @@ function apply(s,row){
   else e.chain=e.chain.then(()=>negotiate(s,e,link)).catch(()=>fallback(s,e))
  }
  s.modal.classList.toggle('conference',s.edges.size>1);
- s.modal.dataset.count=s.edges.size;
+ s.modal.dataset.count=s.edges.size;s.features?.changed();
  const others=row.people.filter(p=>p.id!==uid);
  if(others.length>1)s.$('.call-line strong').textContent='Участники · '+(s.edges.size+1);
  else if(others[0]&&s.$('.call-line strong').textContent!==others[0].name)s.name(others[0]);
@@ -556,6 +564,25 @@ async function join(s){
   if(flow.startMuted)for(const track of media.getAudioTracks())track.enabled=false;
   if(s.video){const v=s.$('.near');v.srcObject=media;v.hidden=false;v.play().catch(()=>{})}
   controls(s);
+  s.features=meeting(s,db,uid,device,async()=>{
+   const fresh=await navigator.mediaDevices.getUserMedia({video:camera('user'),audio:false});
+   if(s!==active){stop(fresh);return}
+   const track=fresh.getVideoTracks()[0];
+   try{
+    for(const e of s.edges.values())if(!e.via){
+     const tx=e.pc.getTransceivers().find(t=>t.receiver.track.kind==='video'&&t.currentDirection==='sendrecv');
+     if(!tx)throw Error();await tx.sender.replaceTrack(track)
+    }
+    if(s!==active){stop(fresh);return}
+    for(const e of s.edges.values())if(!e.via){
+     const remote=e.pc.getReceivers().find(r=>r.track.kind==='video')?.track;
+     if(remote&&e.player.srcObject){e.player.srcObject.addTrack(remote);e.player.srcObject=new MediaStream(e.player.srcObject.getTracks());play(s,e)}
+    }
+    media.addTrack(track);s.video=true;s.source?.then(x=>x.resetCamera());
+    const v=s.$('.near');v.srcObject=media;v.hidden=false;v.play().catch(()=>{});
+    controls(s);preferOutput(s)
+   }catch(err){stop(fresh);throw err}
+  });
   s.deviceChange=()=>preferOutput(s);
   navigator.mediaDevices.addEventListener?.('devicechange',s.deviceChange);
   const routing=preferOutput(s);

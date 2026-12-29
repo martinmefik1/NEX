@@ -1,6 +1,7 @@
-import {highlighted,line,lightbox,popup} from './pulse.js?v=161';
-import {selectMedia,hint,sym} from './capture.js?v=161';
-import {flow} from './flow.js?v=161';
+import {rich} from './studio.js?v=170';
+import {highlighted,line,lightbox,popup} from './pulse.js?v=170';
+import {selectMedia,hint,sym} from './capture.js?v=170';
+import {flow} from './flow.js?v=170';
 
 const $=q=>document.querySelector(q);
 const jpeg=s=>/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(s||'')?s:'';
@@ -107,9 +108,9 @@ export function personalChats({db,actor,valid,refresh,encodeAvatar,postImage,pre
    if(filter&&!body.toLowerCase().includes(filter.toLowerCase()))continue;
    count++;
    const item=document.createElement('article');
-   item.innerHTML='<small></small><div>'+highlighted(body,filter)+'</div><button aria-label="Убрать из избранного">'+line('bin')+'</button>';
+   item.innerHTML='<small></small><div>'+(filter?highlighted(body,filter):rich(body))+'</div><button aria-label="Убрать из избранного">'+line('bin')+'</button>';
    item.querySelector('small').textContent=fullDate(entry.created_at)+' · '+(entry.note?'Вы':entry.dm?'Личный чат':'Группа или канал');
-   item.querySelector('button').onclick=()=>{
+   item.querySelector(':scope > button').onclick=()=>{
     const check=popup('Убрать из избранного?','<button class="form-primary">'+(entry.note?'Удалить заметку':'Убрать из избранного')+'</button>');
     check.querySelector('.form-primary').onclick=async()=>{
      check.close();if(!active())return;

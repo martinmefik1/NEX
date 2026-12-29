@@ -163,7 +163,28 @@ export function lightbox(sources,index=0,caption=''){
  buttons[0].onclick=()=>show(index-1);buttons[1].onclick=()=>show(index+1);
  if(sources.length===1)dlg.querySelector('.enlarged div').hidden=true;
  dlg.onkeydown=e=>{if(e.key==='ArrowRight')show(index+1);if(e.key==='ArrowLeft')show(index-1)};
- let start;dlg.ontouchstart=e=>start=e.touches[0].clientX;
- dlg.ontouchend=e=>{const d=e.changedTouches[0].clientX-start;if(Math.abs(d)>52)show(index+(d<0?1:-1))}
+ let x=0,y=0,z=1,tx=0,ty=0,prev=0,z0=1,multi=false,dx,dy;
+ const img=dlg.querySelector('img');img.style.touchAction='none';
+ const draw=()=>img.style.transform='translate('+tx+'px,'+ty+'px) scale('+z+')';
+ const gap=e=>Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+ dlg.resetZoom=()=>{tx=ty=0;z=1;draw()};
+ img.ondblclick=()=>{if(z>1)dlg.resetZoom();else{z=2;draw()}};
+ dlg.ontouchstart=e=>{
+  if(e.target.closest('button'))return;
+  multi=e.touches.length>1;x=e.touches[0].clientX;y=e.touches[0].clientY;dx=tx;dy=ty;
+  if(multi){prev=Math.max(gap(e),1);z0=z}
+ };
+ dlg.addEventListener('touchmove',e=>{
+  if(e.target.closest('button'))return;
+  if(e.cancelable)e.preventDefault();
+  if(e.touches.length>1)z=Math.max(1,Math.min(5,z0*gap(e)/prev));
+  else if(z>1&&!multi){tx=dx+e.touches[0].clientX-x;ty=dy+e.touches[0].clientY-y}
+  if(z===1)tx=ty=0;draw()
+ },{passive:false});
+ dlg.ontouchend=e=>{
+  if(multi||z>1||e.target.closest('button'))return;
+  const a=e.changedTouches[0].clientX-x,b=e.changedTouches[0].clientY-y;
+  if(b>75&&b>Math.abs(a))dlg.close();else if(Math.abs(a)>52&&Math.abs(a)>Math.abs(b))buttons[a<0?1:0].click()
+ };
  return dlg
 }

@@ -1,4 +1,4 @@
-import {line} from './pulse.js?v=161';
+import {line} from './pulse.js?v=170';
 const key='nex.flow.1';
 export const flow={auto:true,calls:true,compact:false,previews:true,motion:true,stories:true,sounds:true,enter:true,detail:false,volume:62,precise:false,speech:"ui",glass:true,glassDepth:68,slim:true,ringtone:true,ringVolume:75,ringVibrate:true,videoSpeaker:true,startMuted:false,onlineBadges:true,keepDrafts:true,autoStory:true,press:true,toolbar:true};
 try{
@@ -67,7 +67,7 @@ export function audioBar(el,name,kind){
    bar.querySelector('strong').textContent=name;
    bar.querySelector('small').textContent=kind;
    bar.querySelector('[data-stop]').onclick=stopPlayback;
-   bar.querySelector('[data-speed]').onclick=()=>{el.playbackRate=el.playbackRate===1?1.5:el.playbackRate===1.5?2:1};
+   bar.querySelector('[data-speed]').onclick=()=>{el.playbackRate=({1:1.5,1.5:2,2:3,3:.5,0.5:.75,0.75:1.25,1.25:1})[el.playbackRate]||1};
    bar.querySelector('[data-pause]').onclick=()=>el.paused?el.play().catch(()=>{}):el.pause();
    bar.querySelector('.nx-track').onclick=()=>el.scrollIntoView({block:'center',behavior:flow.motion?'smooth':'instant'});
    bar.hidden=false
@@ -205,7 +205,7 @@ export function addTranscript(slot,media,m){
    const audio=await audioSlice(media.src);if(job!==id)return;
    if(!audio){finish("В записи не слышно речи.");return}
    if(workerMode!==precise){worker?.terminate();worker=null;workerMode=precise}
-   worker??=new Worker(new URL('./speech.js?v=161',import.meta.url),{type:'module'});
+   worker??=new Worker(new URL('./speech.js?v=170',import.meta.url),{type:'module'});
    worker.onerror=failed;guard=setTimeout(failed,300000);
    worker.onmessage=({data})=>{
     if(job!==id)return;

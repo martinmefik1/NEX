@@ -1,4 +1,5 @@
-import {attachMenu} from './pulse.js?v=161';
+import {cameraTools} from './effects.js?v=170';
+import {attachMenu} from './pulse.js?v=170';
 // Every permission starts with a deliberate tap. The native picker hands over selected files only.
 const paths={
  image:'M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2M3 16l5-5 5 5 3-3 5 5M17 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0',
@@ -47,10 +48,10 @@ function draw(ctx,video,round=false){
 }
 // One output track stays attached to MediaRecorder while the input camera changes.
 export async function lens(view,flip,kind,onLock=()=>{},onFail=()=>{}){
- let camera,audio,output,disposed=false,facing=kind==='photo'?'environment':'user',frame,changing=false;
+ let tools,camera,audio,output,disposed=false,facing=kind==='photo'?'environment':'user',frame,changing=false;
  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{alpha:false});
  canvas.width=kind==='photo'?1080:kind==='round'?480:540;canvas.height=kind==='round'?480:kind==='photo'?1440:960;
- const cleanup=()=>{disposed=true;cancelAnimationFrame(frame);stop(output);stop(camera);stop(audio);view.srcObject=null;flip.onclick=null};
+ const cleanup=()=>{tools?.close();disposed=true;cancelAnimationFrame(frame);stop(output);stop(camera);stop(audio);view.srcObject=null;flip.onclick=null};
  async function open(want,first){
   const stream=await navigator.mediaDevices.getUserMedia({audio:first&&kind!=='photo',video:{facingMode:{ideal:want},width:{ideal:kind==='round'?640:1280},height:{ideal:kind==='round'?640:960},frameRate:{ideal:24}}});
   if(disposed){stop(stream);throw Error('closed')}
@@ -58,14 +59,14 @@ export async function lens(view,flip,kind,onLock=()=>{},onFail=()=>{}){
   camera=new MediaStream(stream.getVideoTracks());
   facing=camera.getVideoTracks()[0].getSettings?.().facingMode||want;
   view.classList.toggle('mirror',facing==='user');view.muted=true;view.playsInline=true;view.srcObject=camera;
-  await view.play();
+  await view.play();tools?.sync();
   if(disposed)throw Error('closed')
  }
  try{
-  flip.disabled=true;await open(facing,true);
+  flip.disabled=true;await open(facing,true);tools=cameraTools(view,flip,()=>camera.getVideoTracks()[0],kind,hint);
   if(kind!=='photo'){
    let last=-50;
-   const step=now=>{if(disposed)return;if(now-last>=39){draw(ctx,view,kind==='round');last=now-(now-last)%41}frame=requestAnimationFrame(step)};
+   const step=now=>{if(disposed)return;if(now-last>=39){tools.draw(ctx,c=>draw(c,view,kind==='round'));last=now-(now-last)%41}frame=requestAnimationFrame(step)};
    step(performance.now());
    output=canvas.captureStream(24);
    for(const track of audio.getAudioTracks())output.addTrack(track)
@@ -79,7 +80,7 @@ export async function lens(view,flip,kind,onLock=()=>{},onFail=()=>{}){
    catch{if(!disposed)try{stop(camera);await open(last,false);hint('Не удалось сменить камеру')}catch{if(!disposed){cleanup();onFail()}}}
    finally{changing=flip.disabled=false}
   };
-  return {stream:output,close:cleanup,snapshot:()=>new Promise(resolve=>{draw(ctx,view);canvas.toBlob(resolve,'image/jpeg',.9)})}
+  return {stream:output,close:cleanup,snapshot:()=>new Promise(resolve=>{tools.draw(ctx,c=>draw(c,view));canvas.toBlob(resolve,'image/jpeg',.9)})}
  }catch(e){cleanup();throw e}
 }
 // Some WebKit sessions cannot dereference a blob URL after the native picker closes.
@@ -199,6 +200,11 @@ export function selectMedia(kind,done){
    dlg.querySelector('.blur-toggle input').onchange=e=>area.classList.toggle('obscured',e.target.checked);
    area.onclick=()=>{if(area.classList.contains('obscured'))dlg.querySelector('.blur-toggle input').click()}
   }
+  if(kind==='chat'&&['image','video'].includes(how)){
+   const wrap=dlg.querySelector('.picker-buttons');
+   wrap.insertAdjacentHTML('beforebegin','<select class="nx-mode" aria-label="Как отправить">'+(how==='image'?'<option value="">Обычное фото</option><option value="once">Одноразовое фото без подписи</option><option value="sticker">Вырезать стикер из фото</option>':'<option value="">Видео</option><option value="round">Видеокружок</option>')+'</select>');
+   dlg.querySelector('.nx-mode').onchange=e=>{const panel=dlg.querySelector('.caption-panel');if(panel)panel.hidden=!!e.target.value;area.classList.remove('obscured');const b=dlg.querySelector('.blur-toggle input');if(b)b.checked=false}
+  }
   const go=async opt=>{
    if(disconnected||accept.disabled)return;
    if(editor){
@@ -208,7 +214,9 @@ export function selectMedia(kind,done){
    }
    const caption=dlg.querySelector('textarea')?.value.trim()||'';
    const hidden=!!(opt?.hidden||dlg.querySelector('.blur-toggle input')?.checked);
-   close();done(file,how,{caption,hidden,due:opt?.due,silent:opt?.silent})
+   const mode=dlg.querySelector('.nx-mode')?.value;
+   if(mode&&(opt?.due||opt?.hidden||opt?.silent)){hint('Для этого режима используйте обычную отправку');return}
+   close();done(file,how,{caption,hidden,round:mode==='round',once:mode==='once',sticker:mode==='sticker',due:opt?.due,silent:opt?.silent})
   };
   if(kind==='chat')attachMenu(accept,go,how==='image');
   accept.onclick=()=>go()

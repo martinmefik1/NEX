@@ -453,6 +453,7 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  await page.waitForFunction(()=>window.sent.some(m=>m.due&&m.body==='Напоминание'));
  console.log('Search, highlights, hidden text and delayed delivery request passed');
  for(const hide of [false,true]){
+  await page.locator('[data-message=m3] .private-bubble').scrollIntoViewIfNeeded();
   await page.locator('[data-message=m3] .private-bubble').click({button:'right'});
   await page.locator('#msg-menu [data-cmd=forward]').click();
   await page.locator('[data-dest]').first().click();

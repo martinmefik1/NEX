@@ -1264,11 +1264,11 @@ function voicePlayer(slot,el,m){
  box.append(el);slot.replaceChildren(box);redraw()
 }
 
-let menuId=null,hold=null;
+let menuId=null,hold=null,menuOrigin=0;
 function hideMenu(){clearTimeout(hold);$('#msg-menu').hidden=true;menuId=null;threadMenu=null}
 function showMenu(m,x,y){
  const menu=$('#msg-menu'),own=m.sender_id===user.id;
- threadMenu=null;menuId=m.id;
+ threadMenu=null;menuId=m.id;menuOrigin=viewBox.scrollTop;
  const options=m.live_geo?[]:[['copy','Копировать'],['favorite','В избранное'],['forward','Переслать']];if(!$('#private-compose').hidden)options.unshift(['reply','Ответить']);
  if(own&&!m.media&&!m.live_geo&&!m.forwarded&&!isSticker(m.body))options.push(['edit','Изменить']);
  if(m.media)options.push(['save','Скачать']);
@@ -1350,7 +1350,10 @@ listBox.addEventListener('pointermove',e=>{if(touchStart&&Math.hypot(e.clientX-t
 for(const type of ['pointerup','pointercancel'])document.addEventListener(type,()=>clearTimeout(hold));
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('#msg-menu'))hideMenu()},true);
 document.addEventListener('keydown',e=>{if(e.key==='Escape')hideMenu()});
-$('#private-scroll').addEventListener('scroll',hideMenu);
+// A delayed scroll event from positioning a row can arrive after the context menu opens.
+$('#private-scroll').addEventListener('scroll',()=>{
+ if(menuId&&Math.abs(viewBox.scrollTop-menuOrigin)>4)hideMenu()
+},{passive:true});
 window.addEventListener('resize',hideMenu);
 $('#msg-menu').addEventListener('click',async e=>{
  const btn=e.target.closest('button');if(!btn)return;

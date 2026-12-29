@@ -1,5 +1,5 @@
-import {popup} from './pulse.js?v=160';
-import {hint} from './capture.js?v=160';
+import {popup} from './pulse.js?v=161';
+import {hint} from './capture.js?v=161';
 
 // There is at most one broadcaster in this tab. The server independently enforces the deadline.
 let sharing=null,reading=false;

@@ -3,7 +3,7 @@ const actor=id(1),user={id:actor,email:'test@example.invalid'},session={user,acc
 const profiles=[profile,{...profile,id:id(2),display_name:'Дима',username:'dima'},{...profile,id:id(3),display_name:'Илья',username:'ilya'}];
 const convo=profiles.slice(1).map((person,i)=>({person,body:'Привет!',sender_id:person.id,recipient_id:actor,id:id(5+i),created_at:ts(i?31:1),unread:0}));
 const logins=[{sid:id(7),confirmed:false,here:false,started:ts(),seen:false,agent:'Test'}];
-const data=window.tables={nex_profiles:profiles,nex_conversations:convo,nex_dm_inbox:convo,nex_messages:convo.slice(0,1),nex_rooms:[],nex_saved:[],nex_thread_prefs:[],nex_chat_pictures:[],nex_profile_photos:[],nex_official_posts:[{id:2,title:'Два',body:'Второй\n\nПредыдущие обновления\n\nРаньше',photo_version:'photo2',collected:false,created_at:ts(),gallery_size:8},{id:1,title:'Один',body:'Первый',photo_version:'photo1',collected:true,created_at:ts(3)}]};
+const data=window.tables={nex_profiles:profiles,nex_conversations:convo,nex_dm_inbox:convo,nex_messages:convo.slice(0,1),nex_rooms:[],nex_saved:[],nex_thread_prefs:[],nex_chat_pictures:[],nex_profile_photos:[],nex_official_posts:[{id:2,title:'NEX 0.15.1 · Два',body:'Второй\n\nПредыдущие обновления\n\nРаньше',photo_version:'photo2',collected:false,created_at:ts(),gallery_size:8},{id:1,title:'Один',body:'Первый',photo_version:'photo1',collected:true,created_at:ts(3)}]};
 window.online=false;window.signals={};window.logins=logins;window.rpcs=[];
 class Query{
  constructor(table,rows){this.table=table;this.rows=rows}

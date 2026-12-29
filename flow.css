@@ -215,15 +215,10 @@ dialog.pulse-dialog.dial-card{border:1px solid var(--line);border-radius:34px;ba
 .install-note li+li{margin-top:7px}
 .install-note a,.goto-saved{color:var(--accent)}
 .release-stop input{accent-color:var(--accent);width:21px;height:21px}
-.bookmarks{display:grid;gap:14px;max-height:73dvh;grid-template-rows:auto minmax(0,1fr) auto}
-.bookmarks .saved-list{overflow-y:auto;scrollbar-width:none;line-height:1.5;color:var(--muted);font-size:15px}
 .saved-list article{margin:5px 0 10px;overflow-wrap:anywhere;position:relative;background:var(--surface);border-radius:19px;padding:11px 43px 15px 15px;color:var(--text)}
 .saved-list article div{white-space:pre-wrap}
 .saved-list article button:first-of-type{position:absolute;top:7px;right:5px;width:40px;height:40px;color:var(--muted);display:grid;place-items:center}
 .saved-list .goto-saved{font-size:14px;font-weight:600;padding:10px 0 0}
-.bookmarks form{display:flex;gap:8px;align-items:center}
-.bookmarks textarea{color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:11px;resize:none;flex:1;min-width:0;font:inherit;font-size:16px}
-.bookmarks form button{background:var(--accent-soft);color:var(--accent);width:46px;height:46px;display:grid;place-items:center;border-radius:50%}
 .new-options{position:fixed;z-index:90;width:min(264px,calc(100vw - 16px));background:var(--panel);box-shadow:0 12px 50px #10244133;border:1px solid var(--line);padding:6px;border-radius:22px;overflow:hidden}
 .new-options .create-options{background:transparent;padding:0;margin:0}
 .new-options button.setting-row{padding:10px;gap:12px;border-radius:16px;display:flex;align-items:center;width:100%;min-height:52px;color:var(--text);background:transparent;border:0;text-align:left}
@@ -312,7 +307,6 @@ dialog.pulse-dialog.dial-card{border:1px solid var(--line);border-radius:34px;ba
 .story-view .story-pause svg{display:block;color:white}
 #account-dialog[data-page="История"] .story-description p:empty{display:none}
 #private-workspace:has(.is-editing) #reply-bar b{color:var(--accent)}
-#account-dialog[data-page="Избранное"] .bookmarks .saved-list{min-height:110px}
 .dialog-release .dismiss[hidden],.release-news .dismiss[hidden]{display:none}
 #account-dialog [data-nex=push-on][hidden],#account-dialog [data-nex=push-off][hidden]{display:none!important}
 

@@ -5,7 +5,7 @@ import {calls} from './calls.js?v=152';
 import {flow,extraPanel,rangeControl,applyFlow,roundPlayer,addTranscript,shutdownMedia,endSpeech,renewMotion} from './flow.js?v=152';
 import {attachMenu,highlighted,keepLatest,line,lightbox,mobileViewport,popup} from './pulse.js?v=152';
 import {locale,t as ui} from './languages.js?v=152';
-import {sym,selectMedia,closePicker,forgetMedia,hint,lens,deviceInfo,recorderOptions} from './capture.js?v=152';
+import {sym,decodePhoto,selectMedia,closePicker,forgetMedia,hint,lens,deviceInfo,recorderOptions} from './capture.js?v=152';
 import {packs,poses,stickerLabel,stickerArt,renderSticker,isSticker} from './stickers.js?v=152';
 import {badge} from './identity.js?v=152';
 import {posts,replacePosts} from './news.js?v=152';
@@ -203,7 +203,7 @@ function profileDetails(p){
 async function encodeAvatar(file){
  if(!file?.size||file.size>52428800||!file.type.startsWith('image/'))throw {code:'bad_photo'};
  const url=window.URL.createObjectURL(file);
- try{const img=new Image();img.src=url;await img.decode();
+ try{const img=new Image();await decodePhoto(img,file,url);
  const canvas=document.createElement('canvas');canvas.width=canvas.height=224;
  const ctx=canvas.getContext('2d');const side=Math.min(img.naturalWidth,img.naturalHeight);ctx.fillStyle='#fff';ctx.fillRect(0,0,224,224);ctx.drawImage(img,(img.naturalWidth-side)/2,(img.naturalHeight-side)/2,side,side,0,0,224,224);
  let data=canvas.toDataURL('image/jpeg',.78);if(data.length>70000)data=canvas.toDataURL('image/jpeg',.48);
@@ -1478,7 +1478,7 @@ function showRelease(){
  const v=$('.sidebar-footer .version')?.textContent?.trim();
  if(!unlocked||!v)return;
  try{if(['never',v].includes(localStorage.getItem('nex.seen.update')))return}catch{}
- if(document.hidden||busy||issuedCodes||document.querySelector('dialog[open]')||thread()){
+ if(document.hidden||busy||issuedCodes||document.querySelector('dialog[open]')||thread()||root.classList.contains('saved-mode')){
   releaseTimer=setTimeout(showRelease,4000);return
  }
  const dlg=popup('Вышла новая версия NEX '+v,'<div class="release-info"><img src="./icons/news.svg?v=152" width="56" alt=""><p>В списке чатов появилось «Избранное». Теперь можно выбрать фото и фон для каждого диалога, а при создании группы сначала задать название и фото.</p></div><div class="install-note"><strong>Как переустановить NEX на iPhone</strong><p>Если с экрана «Домой» запускается старая версия, сохраните черновики и проверьте, что помните пароль. После переустановки может потребоваться вход.</p><ol><li>Зажмите значок NEX и удалите веб‑приложение с экрана «Домой».</li><li>Откройте <a href="'+REDIRECT+'" target="_blank" rel="noopener">NEX в Safari</a> и нажмите «Поделиться».</li><li>Выберите «На экран Домой» → «Добавить». Откройте NEX с нового значка.</li></ol></div><label class="release-stop"><input type="checkbox">Больше не показывать</label><button class="form-primary">Понятно</button>');
@@ -1568,7 +1568,7 @@ function saved(){
 function devices(){queueMicrotask(()=>{drawLogins();reviewLogins()});const d=deviceInfo();modal('Устройства','<div class="device-card"><span>'+d.icon+'</span><div><strong>'+esc(d.platform)+' · '+esc(d.browser)+'</strong><small>Текущее устройство</small></div></div><div id="other-devices"></div><p class="auth-note">На компьютере откройте вход по QR-коду. Сканируйте код только со своего компьютера. После сканирования введите пароль на ПК.</p>'+(handheld()?'<button class="form-primary" data-nex="scan-qr">Сканировать QR-код</button>':'')+'<button class="setting-row" data-nex="security">Защита аккаунта <span>›</span></button><button class="setting-row danger" data-nex="logout-other">Завершить другие сеансы</button><p class="form-error" id="account-error" role="status"></p>')}
 
 async function notifications(){
- const p=notificationPrefs();modal('Уведомления и звуки','<div class="settings-section"><label class="switch-row"><span><strong>Звук сообщений</strong><small>Мягкий сигнал нового сообщения</small></span><input type="checkbox" data-notification="sound" '+(p.sound?'checked':'')+'></label><label class="switch-row"><span><strong>Всплывающие уведомления</strong><small>Показывать уведомление в NEX</small></span><input type="checkbox" data-notification="popups" '+(p.popups?'checked':'')+'></label><label class="switch-row"><span><strong>Предпросмотр сообщений</strong><small>Имя отправителя и текст</small></span><input type="checkbox" data-notification="preview" '+(p.preview?'checked':'')+'></label><label class="switch-row"><span><strong>Вибрация</strong><small>'+(typeof navigator.vibrate==='function'?'Короткая в чате, двойная вне чата':'Браузер не поддерживает вибрацию. Для push проверьте настройки телефона.')+'</small></span><input type="checkbox" data-notification="vibrate" '+(p.vibrate?'checked':'')+' '+(typeof navigator.vibrate==='function'?'':'disabled')+'></label>'+rangeControl('volume','Громкость сообщений')+rangeControl('ringVolume','Громкость звонка')+'<button class="setting-row" data-nex="test-notification">Проверить сигнал <span>›</span></button></div><div class="settings-section"><h3>Уведомления устройства</h3><div id="push-status" class="auth-note">Проверяем подписку…</div><button class="form-primary" data-nex="push-on" hidden>Включить push-уведомления</button><button class="form-alt" data-nex="push-off" hidden>Отключить на этом устройстве</button><p hidden class="auth-note push-help">На iPhone откройте Safari → Поделиться → На экран «Домой». Откройте NEX с иконки и нажмите «Включить push-уведомления».</p></div><p class="form-error" id="account-error" role="status"></p>');
+ const p=notificationPrefs();modal('Уведомления и звуки','<div class="settings-section"><label class="switch-row"><span><strong>Звук сообщений</strong><small>Мягкий сигнал нового сообщения</small></span><input type="checkbox" data-notification="sound" '+(p.sound?'checked':'')+'></label><label class="switch-row"><span><strong>Всплывающие уведомления</strong><small>Показывать уведомление в NEX</small></span><input type="checkbox" data-notification="popups" '+(p.popups?'checked':'')+'></label><label class="switch-row"><span><strong>Предпросмотр сообщений</strong><small>Имя отправителя и текст</small></span><input type="checkbox" data-notification="preview" '+(p.preview?'checked':'')+'></label><label class="switch-row"><span><strong>Вибрация</strong><small>'+(typeof navigator.vibrate==='function'?'Короткая в чате, двойная вне чата':'Браузер не поддерживает вибрацию. Для push проверьте настройки телефона.')+'</small></span><input type="checkbox" data-notification="vibrate" '+(p.vibrate?'checked':'')+' '+(typeof navigator.vibrate==='function'?'':'disabled')+'></label>'+rangeControl('volume','Громкость сообщений')+'<button class="setting-row" data-nex="test-notification">Проверить звук сообщения <span>›</span></button></div><div class="settings-section"><h3>Звонки</h3><label class="switch-row"><span><strong>Рингтон и гудки</strong><small>Независимо от звука сообщений</small></span><input type="checkbox" data-flow="ringtone" '+(flow.ringtone?'checked':'')+'></label>'+rangeControl('ringVolume','Громкость звонка')+'<button class="setting-row" data-nex="test-ring">Проверить рингтон <span>›</span></button></div><div class="settings-section"><h3>Уведомления устройства</h3><div id="push-status" class="auth-note">Проверяем подписку…</div><button class="form-primary" data-nex="push-on" hidden>Включить push-уведомления</button><button class="form-alt" data-nex="push-off" hidden>Отключить на этом устройстве</button><p hidden class="auth-note push-help">На iPhone откройте Safari → Поделиться → На экран «Домой». Откройте NEX с иконки и нажмите «Включить push-уведомления».</p></div><p class="form-error" id="account-error" role="status"></p>');
  const status=$('#push-status'),on=$('[data-nex=push-on]'),off=$('[data-nex=push-off]'),help=$('.push-help');
  try{
   const s=await activeSubscription();if(!status.isConnected)return;
@@ -1615,13 +1615,12 @@ async function postImage(file,limit=480000){
  if(!file?.size||file.size>52428800||!file.type.startsWith('image/'))throw {code:'bad_photo'};
  const image=new Image(),url=URL.createObjectURL(file);
  try{
-  image.src=url;await image.decode();
+  await decodePhoto(image,file,url);
   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
   for(const size of [1600,1280,960,720,512]){
    const k=Math.min(1,size/Math.max(image.naturalWidth,image.naturalHeight));
    canvas.width=Math.max(1,Math.round(image.naturalWidth*k));canvas.height=Math.max(1,Math.round(image.naturalHeight*k));
-   ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
-   ctx.imageSmoothingQuality='high';
+   ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.imageSmoothingQuality='high';ctx.drawImage(image,0,0,canvas.width,canvas.height);
    const result=canvas.toDataURL('image/jpeg',limit>480000?.91:.81);if(result.length<=limit)return result;
   }throw Error();
  }catch{throw {code:'bad_photo'}}finally{URL.revokeObjectURL(url)}
@@ -1712,7 +1711,7 @@ function presenceChanged(){
 }
 async function getOnline(){
  if(!unlocked||document.hidden)return;
- const ids=[...new Set([peer?.id,shownProfile?.id,...chats.map(x=>x.person.id),...Array.from(document.querySelectorAll('.view-member[data-view-user]'),el=>el.dataset.viewUser)].filter(Boolean))];
+ const ids=[...new Set([peer?.id,dialog.open?shownProfile?.id:null,...chats.map(x=>x.person.id),...Array.from(document.querySelectorAll('.view-member[data-view-user]'),el=>el.dataset.viewUser)].filter(Boolean))];
  const seq=++onlineSeq,g=generation,next=new Set([user.id]);
  while(ids.length){
   const r=await sb.rpc('nex_online',{ids:ids.splice(0,300)});
@@ -1780,10 +1779,7 @@ function recentChats(){
 }
 let pickerSeq=0;
 function memberPicker(exclude=[]){
- const options=recentChats().filter(x=>{
-  const {cleared}=getPrefs({k:'dm',t:x.person.id});
-  return !exclude.includes(x.person.id)&&x.person.id!==user.id&&(!cleared||x.last?.created_at>cleared)
- }).map(x=>x.person);
+ const options=recentChats().map(x=>x.person).filter(p=>!exclude.includes(p.id)&&p.id!==user.id);
  const key=++pickerSeq;
  queueMicrotask(()=>{
   const box=$('[data-people="'+key+'"]');if(!box)return;
@@ -2096,7 +2092,7 @@ window.addEventListener('nex:channel-open',event=>{
  queueMicrotask(()=>{if(unlocked){drawLogins();if(event.detail?.service)reviewLogins()}});
  if(!unlocked)return;
  if(event.detail?.service){
-  $('#login-checks').replaceChildren();delete $('#login-checks').dataset.snapshot;
+  if(!serviceOpen()){$('#login-checks').replaceChildren();delete $('#login-checks').dataset.snapshot}
   const alert=$('#nex-notice'),pending=sessions.find(unreadLogin);
   if(alert.dataset.kind==='security')alert.hidden=true;
   if(pending)try{localStorage.setItem('nex.login.seen',pending.sid)}catch{}
@@ -2274,6 +2270,7 @@ document.addEventListener('click',async e=>{
    case'devices':devices();break;
    case'logout-other':{const r=await sb.auth.signOut({scope:'others'});if(r.error)throw r.error;reviewLogins();hint('Другие сеансы завершены');break}
    case'notifications':await notifications();break;
+   case'test-ring':calls.previewRingtone();break;
    case'test-notification':{const ok=await playTone();hint(!notificationPrefs().sound?'Звук выключен в NEX':ok?'Проверка звука · NEX':'Браузер приостановил звук. Коснитесь экрана и повторите.');break}
    case'push-on':try{await enablePush(callPush,notificationPrefs());pulse();await notifications()}catch(e){error(e.message||'Не удалось включить уведомления.')}break;
    case'push-off':await disablePush(callPush);await notifications();break;

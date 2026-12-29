@@ -9,6 +9,7 @@ module.exports=async function personal(browser,mobile){
  page.setDefaultTimeout(4600);
  await page.route('**/*',r=>{
   const u=new URL(r.request().url());
+  if(u.protocol==='blob:'||u.protocol==='data:')return r.continue();
   if(u.origin!=='https://nex.invalid')return r.abort();
   const file=u.pathname.slice(1)||'index.html';
   if(file==='vendor/supabase-js.js')return r.fulfill({contentType:'text/javascript',body:fs.readFileSync('tests/mock-session.mjs','utf8')});
@@ -101,6 +102,9 @@ module.exports=async function personal(browser,mobile){
   await page.waitForFunction(()=>!document.querySelector('#peer-avatar.present'));
   if(mobile)await click('#private-workspace .back');
   await click('.mobile-nav [data-action=settings]');
+  await click('#settings-panel [data-nex=notifications]');
+  await wait('[data-nex=test-ring]');
+  await click('#account-content .modal-head button:last-child');
   await click('#settings-panel [data-nex=edit-profile]');
   await click('[data-photo-for=avatar]');
   const file=await page.evaluate(()=>{

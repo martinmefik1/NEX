@@ -63,6 +63,19 @@ function callSignal(inbound,volume){
  }
  return new Blob([bytes],{type:'audio/wav'})
 }
+let sample=null;
+function stopPreview(){
+ if(!sample)return;
+ const player=sample;sample=null;player.pause();URL.revokeObjectURL(player.src)
+}
+function previewRingtone(){
+ if(active)return;
+ stopPreview();
+ if(!flow.ringtone||!flow.ringVolume){hint('Включите рингтон и увеличьте громкость звонка');return}
+ const player=sample=new Audio(URL.createObjectURL(callSignal(true,flow.ringVolume)));
+ player.onended=()=>{if(player===sample)stopPreview()};
+ player.play().catch(()=>{if(player===sample){stopPreview();hint('Браузер заблокировал звук. Проверьте разрешение на воспроизведение.')}})
+}
 function silence(s){
  if(s.vibrating)try{navigator.vibrate?.(0)}catch{}
  s.vibrating=false;clearInterval(s.bell);s.bell=0;
@@ -144,6 +157,7 @@ function leave(s,message,report=true){
  if(message)hint(message);checkAt=Date.now()+1300
 }
 function panel(p,video,incoming,id){
+ stopPreview();
  // Avoid mixing a voice message, story or clip with the call.
  for(const media of document.querySelectorAll('.wave-player audio,.video-round,.media-preview video,#story-video')){
   if(media.classList.contains('video-round'))media.ref?.reset();
@@ -195,7 +209,7 @@ const systemHelp=ios?'На iPhone откройте Пункт управлени
 const canRoute=()=>typeof HTMLMediaElement.prototype.setSinkId==='function';
 function outputLabel(s){
  const b=s.$('.output-call');if(!b)return;
- const title={bt:'Bluetooth',speaker:'Динамик',receiver:'Приёмник',other:'Гарнитура'}[s.route]||'Звук';
+ const title={bt:'Bluetooth',speaker:'Динамик',receiver:'Приёмник',other:'Звук'}[s.route]||'Звук';
  b.querySelector('i').innerHTML=s.route==='bt'?bluetooth:s.route==='receiver'?phone:output;
  b.querySelector('span').textContent=title;
  b.ariaLabel='Вывод звука · '+title
@@ -271,8 +285,8 @@ async function routes(s){
    await choose(d.deviceId,d.label||'Выход выбран',routeKind(d))
   }catch(err){if(err.name!=='AbortError')note.textContent='Разрешите выбор аудиоустройства в браузере.'}
  });
- if(speaker&&receiver)note.textContent='Выбор действует до конца звонка.';
- const media=[...s.edges.values()][0]?.player;
+ if(speaker&&devices.length>1)note.textContent='Выбор действует до конца звонка.';
+ const media=[...s.edges.values()][0]?.player||s.ringer;
  if(media?.webkitShowPlaybackTargetPicker)option(output,'Открыть меню вывода звука',()=>{
   try{media.webkitShowPlaybackTargetPicker()}catch{s.message('Выберите выход звука в Пункте управления')}
  });
@@ -573,10 +587,11 @@ async function sync(){
  finally{polling=false;if(pending){pending=false;wake()}}
 }
 export const calls={
+ previewRingtone,
  start(client,id,find,recent){this.stop();db=client;uid=id;lookup=find;contacts=recent;device=crypto.randomUUID();
   tick=setInterval(()=>{if(Date.now()>=checkAt)sync()},180);wake()
  },
- stop(){subscribed=false;clearInterval(tick);leave(active,'');uid=null;db=null;device=null},
+ stop(){stopPreview();subscribed=false;clearInterval(tick);leave(active,'');uid=null;db=null;device=null},
  realtime(ready){subscribed=ready;wake()},
  receive:wake,
  dial(p,video){if(uid&&p&&uid!==p.id&&!active)join(panel(p,video,false,crypto.randomUUID()))},

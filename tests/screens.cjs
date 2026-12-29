@@ -455,6 +455,7 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  for(const hide of [false,true]){
   await page.locator('[data-message=m3] .private-bubble').scrollIntoViewIfNeeded();
   await page.locator('[data-message=m3] .private-bubble').click({button:'right'});
+  await page.locator('#private-scroll').evaluate(box=>{box.scrollTop+=12;box.dispatchEvent(new Event('scroll'))});
   await page.locator('#msg-menu [data-cmd=forward]').click();
   await page.locator('[data-dest]').first().click();
   if(hide)await page.locator('#hide-author').check();

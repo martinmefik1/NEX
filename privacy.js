@@ -1,5 +1,5 @@
-import {popup,line} from './pulse.js?v=160';
-import {hint} from './capture.js?v=160';
+import {popup,line} from './pulse.js?v=161';
+import {hint} from './capture.js?v=161';
 
 const key='nex.local.pin.1';
 const read=()=>{try{return JSON.parse(localStorage.getItem(key))}catch{return null}};

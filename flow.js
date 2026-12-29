@@ -1,4 +1,4 @@
-import {line} from './pulse.js?v=160';
+import {line} from './pulse.js?v=161';
 const key='nex.flow.1';
 export const flow={auto:true,calls:true,compact:false,previews:true,motion:true,stories:true,sounds:true,enter:true,detail:false,volume:62,precise:false,speech:"ui",glass:true,glassDepth:68,slim:true,ringtone:true,ringVolume:75,ringVibrate:true,videoSpeaker:true,startMuted:false,onlineBadges:true,keepDrafts:true,autoStory:true,press:true,toolbar:true};
 try{
@@ -205,7 +205,7 @@ export function addTranscript(slot,media,m){
    const audio=await audioSlice(media.src);if(job!==id)return;
    if(!audio){finish("В записи не слышно речи.");return}
    if(workerMode!==precise){worker?.terminate();worker=null;workerMode=precise}
-   worker??=new Worker(new URL('./speech.js?v=160',import.meta.url),{type:'module'});
+   worker??=new Worker(new URL('./speech.js?v=161',import.meta.url),{type:'module'});
    worker.onerror=failed;guard=setTimeout(failed,300000);
    worker.onmessage=({data})=>{
     if(job!==id)return;

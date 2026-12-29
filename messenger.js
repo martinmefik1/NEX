@@ -1,17 +1,17 @@
-import {locked,lockSettings} from './privacy.js?v=160';
-import {shareLocation,refreshGeo,stopSharing} from './location.js?v=160';
-import {personalChats} from './personal.js?v=160';
-import {historyQuery,pageFrom,threadWindow} from './history.js?v=160';
-import {nexFetch,backupMode,switchRoute,prepareConnection} from './network.js?v=160';
-import {calls} from './calls.js?v=160';
-import {flow,extraPanel,rangeControl,applyFlow,audioBar,roundPlayer,addTranscript,shutdownMedia,endSpeech,renewMotion} from './flow.js?v=160';
-import {attachMenu,highlighted,keepLatest,line,lightbox,mobileViewport,popup} from './pulse.js?v=160';
-import {locale,t as ui} from './languages.js?v=160';
-import {sym,decodePhoto,selectMedia,closePicker,forgetMedia,hint,lens,deviceInfo,recorderOptions} from './capture.js?v=160';
-import {packs,poses,stickerLabel,stickerArt,renderSticker,isSticker} from './stickers.js?v=160';
-import {badge} from './identity.js?v=160';
-import {posts,replacePosts} from './news.js?v=160';
-import {notificationPrefs,saveNotificationPrefs,notice,incoming,playTone,activeSubscription,pushSupported,enablePush,disablePush,syncPushPrefs,randomHex,qrImage} from './extras.js?v=160';
+import {locked,lockSettings} from './privacy.js?v=161';
+import {shareLocation,refreshGeo,stopSharing} from './location.js?v=161';
+import {personalChats} from './personal.js?v=161';
+import {historyQuery,pageFrom,threadWindow} from './history.js?v=161';
+import {nexFetch,backupMode,switchRoute,prepareConnection} from './network.js?v=161';
+import {calls} from './calls.js?v=161';
+import {flow,extraPanel,rangeControl,applyFlow,audioBar,roundPlayer,addTranscript,shutdownMedia,endSpeech,renewMotion} from './flow.js?v=161';
+import {attachMenu,highlighted,keepLatest,line,lightbox,mobileViewport,popup} from './pulse.js?v=161';
+import {locale,t as ui} from './languages.js?v=161';
+import {sym,decodePhoto,selectMedia,closePicker,forgetMedia,hint,lens,deviceInfo,recorderOptions} from './capture.js?v=161';
+import {packs,poses,stickerLabel,stickerArt,renderSticker,isSticker} from './stickers.js?v=161';
+import {badge} from './identity.js?v=161';
+import {posts,replacePosts} from './news.js?v=161';
+import {notificationPrefs,saveNotificationPrefs,notice,incoming,playTone,activeSubscription,pushSupported,enablePush,disablePush,syncPushPrefs,randomHex,qrImage} from './extras.js?v=161';
 
 const $=s=>document.querySelector(s), root=$('#app'), gate=$('#gate'), dialog=$('#account-dialog');
 const URL_BASE='https://gngipfezkloewlwmpqer.supabase.co', KEY='sb_publishable_1PG7y_l63ZoGZD56wIkd7g_63V-E0uJ';
@@ -407,7 +407,7 @@ async function profileQR(p){
  modal('QR-код профиля','<div class="qr-profile"><div class="shine"></div></div><button class="form-alt" data-social="return">В профиль</button>');
  const slot=$('.qr-profile');
  try{
-  const lib=await import('./vendor/qr.js?v=160');
+  const lib=await import('./vendor/qr.js?v=161');
   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
   await (lib.default||lib).toCanvas(canvas,profileLink(p),{width:1024,margin:5,errorCorrectionLevel:'H',color:{dark:'#142144',light:'#ffffff'}});
   const photo=new Image();photo.src=safeAvatar(p)||'./icons/icon.svg';
@@ -593,7 +593,7 @@ function renderFolderPanel(){
 window.addEventListener('nex:folders',renderFolderPanel);
 function editFolder(item,pick){
  const g=generation,items=new Set(item?.items||[]);if(pick)items.add(pick);
- const opts=[['saved:'+user.id,'Избранное',glyph('flag')],['nex-service','NEX · Безопасность','<img class="person-avatar" alt="" src="./icons/icon.svg?v=160">'],['nex','NEX NEWS', '<img class="person-avatar" alt="" src="./icons/news.svg?v=160">'],
+ const opts=[['saved:'+user.id,'Избранное',glyph('flag')],['nex-service','NEX · Безопасность','<img class="person-avatar" alt="" src="./icons/icon.svg?v=161">'],['nex','NEX NEWS', '<img class="person-avatar" alt="" src="./icons/news.svg?v=161">'],
  ...chats.filter(x=>!getPrefs({k:'dm',t:x.person.id}).cleared||x.last?.created_at>getPrefs({k:'dm',t:x.person.id}).cleared).map(x=>['dm:'+x.person.id,x.person.display_name,avatar(x.person)]),
  ...rooms.map(r=>['room:'+r.id,r.title,roomAvatar(r)])];
  const d=popup(item?'Изменить папку':'Новая папка','<form class="folder-edit"><input class="pulse-search" name="title" maxlength="28" required placeholder="Название папки" autocomplete="off"><div class="folder-checks">'+opts.map(([key,label,photo])=>'<label class="blur-toggle">'+photo+'<span>'+esc(label)+'</span><input type="checkbox" name="items" value="'+esc(key)+'" '+(items.has(key)?'checked':'')+'></label>').join('')+'</div><p role="alert"></p><button class="form-primary" type="submit">Сохранить</button>'+(item?'<button class="form-alt danger" type="button">Удалить папку</button>':'')+'</form>');
@@ -1264,11 +1264,11 @@ function voicePlayer(slot,el,m){
  box.append(el);slot.replaceChildren(box);redraw()
 }
 
-let menuId=null,hold=null,menuOrigin=0;
+let menuId=null,hold=null;
 function hideMenu(){clearTimeout(hold);$('#msg-menu').hidden=true;menuId=null;threadMenu=null}
 function showMenu(m,x,y){
  const menu=$('#msg-menu'),own=m.sender_id===user.id;
- threadMenu=null;menuId=m.id;menuOrigin=viewBox.scrollTop;
+ threadMenu=null;menuId=m.id;
  const options=m.live_geo?[]:[['copy','Копировать'],['favorite','В избранное'],['forward','Переслать']];if(!$('#private-compose').hidden)options.unshift(['reply','Ответить']);
  if(own&&!m.media&&!m.live_geo&&!m.forwarded&&!isSticker(m.body))options.push(['edit','Изменить']);
  if(m.media)options.push(['save','Скачать']);
@@ -1306,7 +1306,7 @@ async function deliver(entry){
  const {c,msg,opt,g}=entry;
  if(g!==generation||entry.busy)return;
  entry.error=false;entry.busy=true;
- paintSending();if(current(c))tail.end();
+ paintSending();if(current(c)){if(windowState.after)loadThread('latest');else tail.end()}
  try{
   const result=await transmit(c,{...msg},opt);
   if(result.error&&result.error.code!=='23505')throw result.error;
@@ -1315,7 +1315,7 @@ async function deliver(entry){
   clearTimeout(reconcileTimer);
   reconcileTimer=setTimeout(()=>{
    if(g!==generation)return;
-   if(thread()&&[...sending.values()].some(e=>e.ack&&current(e.c)))loadThread('latest');
+   if(thread()&&[...sending.values()].some(e=>e.ack&&current(e.c)))loadThread();
    if(!liveReady){refresh();refreshRooms()}
   },140);
   setTimeout(()=>{if(sending.get(msg.id)===entry){sending.delete(msg.id);if(current(c))paintSending()}},45000)
@@ -1350,10 +1350,12 @@ listBox.addEventListener('pointermove',e=>{if(touchStart&&Math.hypot(e.clientX-t
 for(const type of ['pointerup','pointercancel'])document.addEventListener(type,()=>clearTimeout(hold));
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('#msg-menu'))hideMenu()},true);
 document.addEventListener('keydown',e=>{if(e.key==='Escape')hideMenu()});
-// A delayed scroll event from positioning a row can arrive after the context menu opens.
-$('#private-scroll').addEventListener('scroll',()=>{
- if(menuId&&Math.abs(viewBox.scrollTop-menuOrigin)>4)hideMenu()
+// A receipt, thumbnail or restored viewport can scroll the list while a menu is open.
+// Dismiss on intentional movement only. Pointerdown outside is handled above.
+for(const type of ['wheel','touchmove'])viewBox.addEventListener(type,()=>{
+ if(menuId)hideMenu()
 },{passive:true});
+viewBox.addEventListener('keydown',e=>{if(['PageUp','PageDown','ArrowUp','ArrowDown','Home','End'].includes(e.key))hideMenu()});
 window.addEventListener('resize',hideMenu);
 $('#msg-menu').addEventListener('click',async e=>{
  const btn=e.target.closest('button');if(!btn)return;
@@ -1551,7 +1553,7 @@ async function scanQR(){
   const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
   if(run!==scannerRun||!dialog.open){stream.getTracks().forEach(t=>t.stop());return}
   scannerStream=stream;const video=$('#scanner-video');video.srcObject=stream;await video.play();
-  const jsQR=(await import('./vendor/scan.js?v=160')).default;
+  const jsQR=(await import('./vendor/scan.js?v=161')).default;
   if(run!==scannerRun)return;
   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});let last=0;
   const tick=t=>{if(run!==scannerRun||!dialog.open)return;if(t-last>150&&video.readyState>=2&&video.videoWidth){last=t;const scale=Math.min(1,640/video.videoWidth);canvas.width=Math.floor(video.videoWidth*scale);canvas.height=Math.floor(video.videoHeight*scale);ctx.drawImage(video,0,0,canvas.width,canvas.height);const frame=ctx.getImageData(0,0,canvas.width,canvas.height);const qr=jsQR(frame.data,frame.width,frame.height,{inversionAttempts:'dontInvert'});if(qr&&parsePair(qr.data)){
@@ -1608,7 +1610,7 @@ function showRelease(){
  if(document.hidden||busy||issuedCodes||document.querySelector('dialog[open]')||thread()||root.classList.contains('saved-mode')){
   releaseTimer=setTimeout(showRelease,4000);return
  }
- const dlg=popup('Вышла новая версия NEX '+v,'<div class="release-info"><img src="./icons/news.svg?v=160" width="56" alt=""><p>Новые функции в чатах — плеер, несколько закреплений и тихая отправка. В настройках появились история звонков, контакты и код-пароль.</p></div><div class="install-note"><strong>Как переустановить NEX на iPhone</strong><p>Если с экрана «Домой» запускается старая версия, сохраните черновики и проверьте, что помните пароль. После переустановки может потребоваться вход.</p><ol><li>Зажмите значок NEX и удалите веб‑приложение с экрана «Домой».</li><li>Откройте <a href="'+REDIRECT+'" target="_blank" rel="noopener">NEX в Safari</a> и нажмите «Поделиться».</li><li>Выберите «На экран Домой» → «Добавить». Откройте NEX с нового значка.</li></ol></div><label class="release-stop"><input type="checkbox">Больше не показывать</label><button class="form-primary">Понятно</button>');
+ const dlg=popup('Вышла новая версия NEX '+v,'<div class="release-info"><img src="./icons/news.svg?v=161" width="56" alt=""><p>Новые функции в чатах — плеер, несколько закреплений и тихая отправка. В настройках появились история звонков, контакты и код-пароль.</p></div><div class="install-note"><strong>Как переустановить NEX на iPhone</strong><p>Если с экрана «Домой» запускается старая версия, сохраните черновики и проверьте, что помните пароль. После переустановки может потребоваться вход.</p><ol><li>Зажмите значок NEX и удалите веб‑приложение с экрана «Домой».</li><li>Откройте <a href="'+REDIRECT+'" target="_blank" rel="noopener">NEX в Safari</a> и нажмите «Поделиться».</li><li>Выберите «На экран Домой» → «Добавить». Откройте NEX с нового значка.</li></ol></div><label class="release-stop"><input type="checkbox">Больше не показывать</label><button class="form-primary">Понятно</button>');
  dlg.classList.add('release-news');
  dlg.querySelector('.dismiss').hidden=true;
  dlg.oncancel=e=>e.preventDefault();
@@ -1786,7 +1788,7 @@ function officialEditor(id=null){
  if(!canPublish())return;
  const post=id?posts.find(p=>p.id===String(id)):null;
  if(id&&!post)return;
- modal(post?'Редактировать публикацию':'Новая публикация','<div class="official-publish-as"><img src="./icons/news.svg?v=160" alt=""><span><strong>NEX NEWS '+badge('Официальный канал NEX')+'</strong><small>Публикация от имени канала</small></span></div><form id="nex-official-post">'+(post?'<input type="hidden" name="record_id" value="'+esc(post.id)+'">':'')+'<label class="form-field">Заголовок <small>необязательно</small><input type="text" name="title" maxlength="120" placeholder="Например, обновление NEX" value="'+esc(post?.title||'')+'"></label><button type="button" class="pick-cover" data-photo-for="official">'+sym('image')+' Добавить фото</button><div class="album-preview"></div><label class="form-field">Текст публикации<textarea name="body" rows="6" maxlength="12000" placeholder="Расскажите о новостях…">'+esc(post?.body||'')+'</textarea></label><p class="auth-note">Запись увидят все зарегистрированные пользователи мессенджера.</p>'+submit(post?'Сохранить изменения':'Опубликовать')+'</form>'+alt('close','Отмена'));
+ modal(post?'Редактировать публикацию':'Новая публикация','<div class="official-publish-as"><img src="./icons/news.svg?v=161" alt=""><span><strong>NEX NEWS '+badge('Официальный канал NEX')+'</strong><small>Публикация от имени канала</small></span></div><form id="nex-official-post">'+(post?'<input type="hidden" name="record_id" value="'+esc(post.id)+'">':'')+'<label class="form-field">Заголовок <small>необязательно</small><input type="text" name="title" maxlength="120" placeholder="Например, обновление NEX" value="'+esc(post?.title||'')+'"></label><button type="button" class="pick-cover" data-photo-for="official">'+sym('image')+' Добавить фото</button><div class="album-preview"></div><label class="form-field">Текст публикации<textarea name="body" rows="6" maxlength="12000" placeholder="Расскажите о новостях…">'+esc(post?.body||'')+'</textarea></label><p class="auth-note">Запись увидят все зарегистрированные пользователи мессенджера.</p>'+submit(post?'Сохранить изменения':'Опубликовать')+'</form>'+alt('close','Отмена'));
  albumEditor(post)
 }
 function officialDelete(id){
@@ -2427,7 +2429,7 @@ async function boot(){
  try{
   prepareConnection(KEY);
   if(!hasSessionHint()&&!location.hash&&!location.search.includes('code='))welcome();
-  const {createClient}=await import('./vendor/supabase-js.js?v=160');
+  const {createClient}=await import('./vendor/supabase-js.js?v=161');
   sb=createClient(URL_BASE,KEY,{global:{fetch:nexFetch},auth:{storageKey:'sb-gngipfezkloewlwmpqer-auth-token',storage:window.localStorage,flowType:'pkce',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
   sb.auth.onAuthStateChange((event,session)=>{
    if(event==='PASSWORD_RECOVERY'){recovering=true;setTimeout(()=>syncSession(session),0);return}

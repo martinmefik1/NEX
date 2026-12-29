@@ -1,4 +1,4 @@
-import {attachMenu} from './pulse.js?v=151';
+import {attachMenu} from './pulse.js?v=152';
 // Every permission starts with a deliberate tap. The native picker hands over selected files only.
 const paths={
  image:'M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2M3 16l5-5 5 5 3-3 5 5M17 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0',
@@ -82,6 +82,21 @@ export async function lens(view,flip,kind,onLock=()=>{},onFail=()=>{}){
   return {stream:output,close:cleanup,snapshot:()=>new Promise(resolve=>{draw(ctx,view);canvas.toBlob(resolve,'image/jpeg',.9)})}
  }catch(e){cleanup();throw e}
 }
+// Some WebKit sessions cannot dereference a blob URL after the native picker closes.
+// Only read the file again on failure, and never attach it to a different preview.
+export function readPhotoData(file){
+ return new Promise((resolve,reject)=>{
+  const reader=new FileReader();
+  reader.onload=()=>resolve(reader.result);
+  reader.onerror=reader.onabort=()=>reject(reader.error||Error('Photo unavailable'));
+  reader.readAsDataURL(file)
+ })
+}
+export async function decodePhoto(image,file,url){
+ image.src=url;
+ try{await image.decode()}
+ catch{image.src=await readPhotoData(file);await image.decode()}
+}
 let activeSelection=null;
 const recent=[];
 export function forgetMedia(){closePicker();recent.length=0}
@@ -121,7 +136,7 @@ function cropper(area,kind,accept){
  return {dispose:()=>observer.disconnect(),save:async()=>{
   if(!w)throw Error('empty');
   const scale=img.naturalWidth/w,sw=area.clientWidth*scale,sh=area.clientHeight*scale;
-  const canvas=document.createElement('canvas'),factor=Math.min(1,(circle?800:1920)/Math.max(sw,sh));
+  const canvas=document.createElement('canvas'),factor=Math.min(1,(circle?(kind==='avatar'?1600:800):1920)/Math.max(sw,sh));
   canvas.width=Math.max(1,Math.round(sw*factor));canvas.height=Math.max(1,Math.round(sh*factor));
   const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
   ctx.drawImage(img,(img.naturalWidth-sw)/2-x*scale,(img.naturalHeight-sh)/2-y*scale,sw,sh,0,0,canvas.width,canvas.height);
@@ -157,7 +172,18 @@ export function selectMedia(kind,done){
   if(how==='image'||how==='video'){
    const el=document.createElement(how==='video'?'video':'img');el.src=preview=URL.createObjectURL(file);
    el.controls=true;el.playsInline=true;area.append(el);
-   el.onerror=()=>{if(!el.isConnected)return;if(kind==='chat'){how='file';area.innerHTML=sym('file')}else{menu();hint('Не удалось открыть этот файл')}}
+   let retried=false;
+   el.onerror=async()=>{
+    if(!el.isConnected)return;
+    if(!retried&&how==='image'){
+     retried=true;
+     try{
+      const data=await readPhotoData(file);
+      if(el.isConnected)el.src=data;
+      return
+     }catch{if(!el.isConnected)return}
+    }
+    if(kind==='chat'){how='file';area.innerHTML=sym('file')}else{menu();hint('Не удалось открыть этот файл')}}
   }else area.innerHTML=sym('file');
   dlg.querySelector('.clip-meta strong').textContent=file.name;
   dlg.querySelector('.clip-meta small').textContent=file.size<1048576?Math.ceil(file.size/1024)+' КБ':(file.size/1048576).toFixed(1)+' МБ';
@@ -241,9 +267,9 @@ export function selectMedia(kind,done){
    if(action==='image'){input.accept=kind==='story'?'image/*,video/mp4,video/webm,video/quicktime':'image/*';input.multiple=true}
    label.append(input);
    input.onchange=()=>{
-    const files=[...input.files];input.value='';if(!files.length||!grid.isConnected)return;
+    const files=[...input.files];if(!files.length||!grid.isConnected)return;
     if(action==='file'){confirm(files[0],action);return}
-    if(files.some(f=>!f.size||f.size>52428800||(!f.type.startsWith('image/')&&!(kind==='story'&&['video/webm','video/quicktime','video/mp4'].includes(f.type))))){hint('Выберите фото или поддерживаемое видео до 50 МБ');return}
+    if(files.some(f=>!f.size||f.size>52428800||(!f.type.startsWith('image/')&&!(kind==='story'&&['video/webm','video/quicktime','video/mp4'].includes(f.type))))){input.value='';hint('Выберите фото или поддерживаемое видео до 50 МБ');return}
     remember(files);
     if(files.length===1)confirm(files[0],files[0].type.startsWith('video/')?'video':'image');
     else {menu();hint('Выберите один кадр для отправки')}

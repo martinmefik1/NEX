@@ -203,14 +203,18 @@ function profileDetails(p){
  try{const u=new URL(p.website);if(u.protocol==='https:'&&!u.username&&!u.password)web='<a rel="noopener noreferrer nofollow" target="_blank" href="'+esc(u.href)+'">'+esc(u.host+u.pathname)+'</a>'}catch{}
  return '<div class="profile-details">'+items.filter(x=>x[1]).map(([label,v])=>'<div><small>'+label+'</small><span>'+esc(v)+'</span></div>').join('')+(web?'<div><small>Сайт</small>'+web+'</div>':'')+'<div hidden class="card-phone"><small>Контактный номер</small><span dir="ltr"></span></div></div>'
 }
-async function encodeAvatar(file){
+async function encodeAvatar(file,room=false){
  if(!file?.size||file.size>52428800||!file.type.startsWith('image/'))throw {code:'bad_photo'};
  const url=window.URL.createObjectURL(file);
  try{const img=new Image();await decodePhoto(img,file,url);
- const canvas=document.createElement('canvas');canvas.width=canvas.height=224;
- const ctx=canvas.getContext('2d');const side=Math.min(img.naturalWidth,img.naturalHeight);ctx.fillStyle='#fff';ctx.fillRect(0,0,224,224);ctx.drawImage(img,(img.naturalWidth-side)/2,(img.naturalHeight-side)/2,side,side,0,0,224,224);
- let data=canvas.toDataURL('image/jpeg',.78);if(data.length>70000)data=canvas.toDataURL('image/jpeg',.48);
- if(data.length>70000)throw {code:'bad_photo'};return data;
+ const canvas=document.createElement('canvas'),size=room?640:224;canvas.width=canvas.height=size;
+ const ctx=canvas.getContext('2d');const side=Math.min(img.naturalWidth,img.naturalHeight);ctx.fillStyle='#fff';ctx.fillRect(0,0,size,size);ctx.drawImage(img,(img.naturalWidth-side)/2,(img.naturalHeight-side)/2,side,side,0,0,size,size);
+ const limit=room?295000:70000;
+ for(const quality of (room?[.9,.78,.62,.48,.35]:[.78,.48])){
+  const data=canvas.toDataURL('image/jpeg',quality);
+  if(data.length<=limit)return data
+ }
+ throw {code:'bad_photo'};
  }finally{window.URL.revokeObjectURL(url)}
 }
 let shownProfile=null,profileRun=0,feedRows=[],storyTimer,linkPending=new URLSearchParams(location.search).get('u');
@@ -1757,7 +1761,7 @@ document.addEventListener('click',e=>{
   const send=form.querySelector('[type=submit]');send.disabled=true;
   try{
    if(button.dataset.photoFor==='room'){
-    form.avatarData=await encodeAvatar(file);
+    form.avatarData=await encodeAvatar(file,true);
     button.querySelector('.person-avatar').innerHTML='<img alt="Выбранное фото" src="'+form.avatarData+'">';form.querySelector('.red-x').hidden=false
    }else if(button.dataset.photoFor==='cover'){
     form.coverData=await postImage(file);showCover(form.querySelector('.profile-editor'),form.coverData)

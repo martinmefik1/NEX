@@ -58,7 +58,7 @@ export function audioBar(el,name,kind){
   if(label)label.textContent=el.playbackRate+'×';
   bar.style.setProperty('--pos',(Number.isFinite(el.duration)&&el.duration?100*el.currentTime/el.duration:0)+'%')
  };
- el.addEventListener('play',()=>{
+ const activate=()=>{
   if(el.muted||!el.isConnected)return;
   if(playing!==el){
    stopPlayback();playing=el;
@@ -73,7 +73,9 @@ export function audioBar(el,name,kind){
    bar.hidden=false
   }
   paint()
- });
+ };
+ // An already playing muted loop does not emit a second 'play' event on unmute.
+ el.addEventListener('play',activate);el.addEventListener('nex:listen',activate);
  for(const event of ['timeupdate','pause','ratechange'])el.addEventListener(event,paint);
  el.addEventListener('ended',()=>{if(playing===el)stopPlayback()});
  el.addEventListener('pause',()=>{if(playing===el&&!el.ref)selectPreview()})
@@ -148,7 +150,8 @@ export function roundPlayer(slot,v){
   foreground?.reset();foreground=item;
   for(const el of document.querySelectorAll('.wave-player audio,.video-round'))if(el!==v)el.pause();
   v.loop=false;v.muted=false;v.currentTime=0;v.ariaLabel='Пауза';shell.classList.add('listening');
-  paint();v.play().catch(()=>{item.reset();time.textContent='Нажмите для повтора'})
+  paint();v.dispatchEvent(new Event('nex:listen'));
+  v.play().catch(()=>{if(playing===v)stopPlayback();item.reset();time.textContent='Нажмите для повтора'})
  };
  paint()
 }

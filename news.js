@@ -3,5 +3,5 @@
 export const channel={id:'nex-official',name:'NEX NEWS',verified:true,description:'Официальный канал мессенджера NEX. Здесь будут публиковаться новости, обновления и анонсы.'};
 export const posts=[];
 export function replacePosts(rows){
-  posts.splice(0,posts.length,...rows.map(p=>({id:String(p.id),title:p.title||'',body:p.body,gallery_size:p.gallery_size||0,photo_version:p.photo_version,art:p.art===true,created_at:p.created_at,date:new Date(p.created_at).toLocaleDateString('sv-SE')})));
+  posts.splice(0,posts.length,...rows.map(p=>({id:String(p.id),title:p.title||'',body:p.body.split('\n\nПредыдущие обновления\n\n')[0],photo_version:p.photo_version,art:p.art===true,created_at:p.created_at,date:new Date(p.created_at).toLocaleDateString('sv-SE')})));
 }

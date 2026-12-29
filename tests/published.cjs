@@ -24,7 +24,7 @@ module.exports=async function checkPages(browser){
   await page.waitForSelector('[data-nex=login]',{state:'visible',timeout:3000});
   console.log('Published sign-in and signup visible, service and news separate');
   const release=version.replaceAll('.','').replace(/^0/,'');
-  const files=['index.html','history.js','network.js','pulse.js','calls.js','relay.js','app.js','messenger.js','flow.css','flow.js','extras.js','speech.js','capture.js','sw.js'];
+  const files=['index.html','personal.js','history.js','network.js','pulse.js','calls.js','relay.js','app.js','messenger.js','flow.css','flow.js','extras.js','speech.js','capture.js','sw.js'];
   for(const name of files){
    const url=name==='index.html'?root:root+name+(name==='sw.js'?'':'?v='+release);
    const asset=await page.request.get(url,{timeout:15000});
@@ -46,3 +46,4 @@ module.exports=async function checkPages(browser){
   console.log('Live PWA ready with',cached,'cached assets and no page errors');
  } finally {await page.close()}
 };
+

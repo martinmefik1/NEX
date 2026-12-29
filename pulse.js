@@ -12,6 +12,7 @@ export function highlighted(s,q){
  return result+escape(value.slice(prev))
 }
 const curves={
+ back:'<path d="m15 6-6 6 6 6"/>',
  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
  eye:'<path d="M3 3l18 18M10 5.3a11 11 0 0 1 11 6.7 16 16 0 0 1-3 4m-2.5 2A11 11 0 0 1 3 12c.5-1.6 2-3.4 3.6-4.8M10 10a3 3 0 0 0 4 4"/>',
  send:'<path d="M3 4l18 8-18 8 3-8-3-8Zm3 8h15"/>',
@@ -163,4 +164,5 @@ export function lightbox(sources,index=0,caption=''){
  dlg.onkeydown=e=>{if(e.key==='ArrowRight')show(index+1);if(e.key==='ArrowLeft')show(index-1)};
  let start;dlg.ontouchstart=e=>start=e.touches[0].clientX;
  dlg.ontouchend=e=>{const d=e.changedTouches[0].clientX-start;if(Math.abs(d)>52)show(index+(d<0?1:-1))}
+ return dlg
 }

@@ -38,9 +38,9 @@ window.anotherStory=async()=>{
 };
 window.reloadStories=async()=>{resetStories();await loadStories()};
 window.showRelease=showRelease;
-window.reviewQA=()=>{sessions=[{sid:'qa-session',confirmed:false,here:true,started:postTime}];drawLogins()};
+window.reviewQA=()=>{sessions=[{sid:crypto.randomUUID(),confirmed:false,here:true,started:postTime}];drawLogins()};
 const otherRPC=sb.rpc;
-sb.rpc=(name,args)=>name==='nex_devices'?Promise.resolve({data:{sessions:sessions.map(d=>({...d,confirmed:d.confirmed||args.decision==='confirm'&&args.sid===d.sid}))}}):otherRPC(name,args);
+sb.rpc=(name,args)=>name==='nex_devices'&&args.decision==='seen'?Promise.resolve({data:{seen:true}}):name==='nex_devices'?Promise.resolve({data:{sessions:sessions.map(d=>({...d,confirmed:d.confirmed||args.decision==='confirm'&&args.sid===d.sid}))}}):otherRPC(name,args);
 window.checkVisitQA=minutes=>{visit={visited:new Date(Date.now()-minutes*60000).toISOString()};statusLine();return $('#peer-username').textContent};
 const folderQA=[];
 const origFrom=sb.from;
@@ -67,6 +67,8 @@ sb.from=name=>{
  q.maybeSingle=async()=>({data:name==='nex_official_posts'?{photo:me.avatar_url,gallery:[partner.avatar_url]}:partner});
  return q
 };
+personal=personalChats({db:sb,actor:me.id,valid:()=>unlocked,refresh:repaintPersonal,encodeAvatar,postImage,preview,fullDate,jump:()=>{}});
+renderChats();
 window.showMedia=async()=>{
  const originalFile=fetchFile;
  const sample=await make(2,0);
@@ -193,6 +195,7 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
   await page.evaluate(()=>window.reviewQA());
   for(const width of [320,390,430]){
    await page.setViewportSize({width,height:810});
+   await page.evaluate(()=>window.reviewQA());
    await page.locator('#service-row').tap();
    await page.waitForSelector('.service-channel [data-review=confirm]');
    await fit();assert(await page.locator('.news-channel').isHidden());
@@ -476,12 +479,13 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  await page.evaluate(()=>window.albumsQA());
  await page.locator('#channel-row').click();
  await page.locator('[data-album]').click();
- await page.locator('.enlarged button').last().click();
- assert.equal(await page.locator('.enlarged span').innerText(),'2 / 2');
+ await page.waitForSelector('.enlarged img');
+ assert(await page.locator('.enlarged div').isHidden());
+ assert.equal(await page.locator('.enlarged span').textContent(),'1 / 1');
  await page.locator('.pulse-dialog .dismiss').click();
  assert(await page.locator('#login-checks').isHidden());
  await page.locator('.news-channel [data-action=back]').click();
- console.log('Official album pagination passed');
+ console.log('Each news post has an individual photo');
  await page.evaluate(()=>window.reviewQA());
  assert.equal(await page.locator('#login-checks button').count(),2);
  await page.locator('#service-row').click();
@@ -489,6 +493,8 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  assert(await page.locator('.news-channel').isHidden());
  assert.equal(await page.evaluate(()=>location.hash),'#service');
  await page.waitForTimeout(275);await shot('service');
+ assert(await page.locator('#service-unread').isHidden());
+ assert(await page.locator('#login-checks button[data-review=confirm]').isVisible());
  await page.locator('#login-checks [data-review=confirm]').click();
  await page.waitForSelector('#login-checks .approved');
  assert(await page.locator('#service-unread').isHidden());
@@ -507,7 +513,7 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  assert(await page.locator('#channel-row').isVisible());
  await page.fill('#chat-search','');
  console.log('NEX security channel, account badge, NEX NEWS, back and search passed');
- await page.locator('.real-chat').click({button:'right'});
+ await page.locator('.real-chat[data-nex=peer]').click({button:'right'});
  await page.waitForSelector('#msg-menu [data-cmd=pin]');
  await page.keyboard.press('Escape');
  await page.locator('#account-btn').click();
@@ -578,16 +584,21 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  await page.locator('.new-options [data-nex=saved]').click();
  await page.waitForSelector('.goto-saved');
  assert((await page.locator('.saved-list').innerText()).includes('Встречаемся'));
- await page.locator('.bookmarks textarea').fill('Отправить фотографии после прогулки');
- await page.locator('.bookmarks form button').click();
+ await page.locator('#saved-thread textarea').fill('Отправить фотографии после прогулки');
+ await page.locator('#saved-thread [type=submit]').click();
  await page.waitForSelector('.saved-list article:nth-child(2)');
  await page.waitForTimeout(320);await shot('saved');
- await page.locator('#account-dialog [aria-label="Закрыть"]').click();
+ await page.locator('#saved-thread .back').click();
+ await page.waitForSelector('.real-chat[data-nex=saved]');
  console.log('Private login card, update prompt, saved message and note passed');
  await page.locator('[data-nex=find]').click();
  await page.locator('[data-nex=create-group]').click();
  await pickLocal('[data-photo-for=room]');
  await page.waitForSelector('.room-photo img');
+ assert.equal(await page.locator('[name=usernames]').count(),0);
+ await page.fill('#nex-create-room [name=title]','Встреча');
+ await page.click('#nex-create-room [type=submit]');
+ await page.waitForSelector('#nex-create-room img');
  await page.locator('[name=usernames]').fill('@alice');
  await page.waitForTimeout(280);
  await page.locator('input[name=picked]').check();
@@ -633,7 +644,7 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  await page.locator('#account-dialog [data-nex=change-password]').click();
  assert(await page.locator('#nex-new-password [name=code]').isVisible());
  assert.equal(await page.locator('#account-dialog [data-nex=account]').count(),0);
- await page.locator('#account-dialog [aria-label="Назад"]').click();
+ await page.locator('#account-dialog [aria-label="Закрыть"]').click();
  await page.waitForSelector('#account-dialog [data-nex=change-password]');
  await page.locator('#account-dialog [aria-label="Назад"]').click();
  await page.waitForSelector('.device-card');
@@ -641,7 +652,7 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  await page.locator('[data-nex=notifications]').click();
  await page.waitForSelector('[data-flow=volume]');
  await page.locator('[data-flow=volume]').fill('36');
- assert.equal(await page.locator('.volume-control output').innerText(),'36%');
+ assert.equal(await page.locator('.volume-control:has([data-flow=volume]) output').innerText(),'36%');
  await page.locator('#account-dialog [aria-label="Назад"]').click();
  console.log('Folder selection / save, volume, password recovery requirement, nested back passed');
  await page.locator('[data-action=appearance]').click();
@@ -661,6 +672,8 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
    if(code==='en')assert.equal(await page.locator('#chat-search').getAttribute('placeholder'),'Search chats, names or @ID');
  }
  console.log('Themes, custom accent, all six locales passed');
+ await page.locator('#settings-panel [data-action=chat-home]').click();
+ await page.waitForSelector('#settings-panel [data-nex=devices]');
  await page.locator('#settings-panel [data-action=chat-home]').click();
  await page.locator('.custom-folder').click();
  assert.equal(await page.locator('.real-chat').count(),1);
@@ -683,3 +696,4 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
  await b.close();
  if(!testWebKit&&!process.env.LOCAL)require('child_process').execFileSync(process.execPath,['tests/calls.cjs'],{stdio:'inherit',timeout:155000})
 })().catch(e=>{console.error(e);process.exit(1)});
+

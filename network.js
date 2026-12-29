@@ -1,11 +1,27 @@
 // Both origins terminate at the same Supabase project. Never forward a request to a user-provided URL.
 const origin='https://gngipfezkloewlwmpqer.supabase.co';
 const backup='https://gngipfezkloewlwmpqer.functions.supabase.co/nex-route';
-let viaBackup=false;
+let viaBackup=false,probeTimer,probeKey,routeEpoch=0;
+function retryDirect(delay=60000){
+ clearTimeout(probeTimer);
+ if(!viaBackup||!probeKey)return;
+ const epoch=routeEpoch;
+ probeTimer=setTimeout(async()=>{
+  if(!viaBackup||epoch!==routeEpoch)return;
+  if(document.hidden||!navigator.onLine){retryDirect();return}
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),3000);
+  try{
+   const res=await fetch(origin+'/auth/v1/health',{headers:{apikey:probeKey},signal:controller.signal,credentials:'omit',cache:'no-store',redirect:'error'});
+   if(res.ok&&res.headers.get('content-type')?.includes('application/json')&&(await res.json())?.version&&epoch===routeEpoch){choose(false);return}
+  }catch{}finally{clearTimeout(timer)}
+  if(epoch===routeEpoch)retryDirect(120000)
+ },delay)
+}
+window.addEventListener?.('online',()=>retryDirect(1000));
 const pref='nex.backup.until';
 try{viaBackup=+sessionStorage.getItem(pref)>Date.now()}catch{}
 function choose(fallback){
- viaBackup=fallback;
+ viaBackup=fallback;routeEpoch++;retryDirect();
  try{sessionStorage.setItem(pref,String(fallback?Date.now()+600000:0))}catch{}
  window.dispatchEvent(new CustomEvent('nex:route',{detail:fallback}))
 }
@@ -16,6 +32,7 @@ export function switchRoute(other=!viaBackup){choose(other)}
 let checking=null;
 export function prepareConnection(key){
  if(checking)return checking;
+ probeKey=key;retryDirect(5000);
  checking=nexFetch(origin+'/auth/v1/health',{headers:{apikey:key}})
   .catch(()=>null).finally(()=>{checking=null});
  return checking

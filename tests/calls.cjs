@@ -117,6 +117,14 @@ const path=require('path');
  for(const [video,via] of live?[[true,true]]:process.env.RELAY?[[true,true],[false,true]]:[[true,false],[false,false],[true,true],[false,true]]){
   await Promise.all(Object.values(sessions).map(p=>p.evaluate(force=>window.forced=force,via)));
   const mockOutput=!live&&video&&via;
+  if(!live&&!video){
+   await a.evaluate(()=>{
+    Object.defineProperty(navigator.mediaDevices,'enumerateDevices',{configurable:true,value:async()=>[
+      {deviceId:'rec',kind:'audiooutput',label:'Разговорный динамик'},{deviceId:'sp',kind:'audiooutput',label:'Динамик'}]});
+    Object.defineProperty(HTMLMediaElement.prototype,'setSinkId',{configurable:true,value:async function(id){this.dataset.testSink=id}})
+   })
+  }
+  await other.evaluate(()=>localStorage.setItem('nex.notifications.v1',JSON.stringify({sound:false})));
   if(mockOutput)await a.evaluate(()=>{
    window.noBT=false;
    Object.defineProperty(navigator.mediaDevices,'enumerateDevices',{configurable:true,value:async()=>[
@@ -132,6 +140,8 @@ const path=require('path');
   if(video&&!via){await a.waitForTimeout(360);await shot('dial',a)}
   await a.click(video?'[data-video]':'[data-audio]');
   await other.waitForSelector('.answer-call',{timeout:live?42000:14000});
+  await other.waitForFunction(()=>document.querySelector('.in-call audio')?.currentTime>0,null,{timeout:3500});
+  if(!live&&!video)assert.equal(await a.locator('audio[data-test-sink=rec]').count(),1);
   const started=Date.now();
   await accept(other);
   await Promise.all([a,other].map(p=>stats(p,1,video,via)));
@@ -155,9 +165,10 @@ const path=require('path');
    await a.waitForSelector('.far[data-test-sink=sp]',{state:'attached'});
    await a.click('.output-call');
    await a.waitForSelector('.routes button');
-   assert.deepEqual(await a.locator('.routes button span').allInnerTexts(),['Громкая связь','Bluetooth']);
+   const outputs=await a.locator('.routes button span').allInnerTexts();
+   assert(outputs.includes('Громкая связь')&&outputs.includes('AirPods Pro')&&!outputs.includes('Системный выход'));
    await a.waitForTimeout(300);await shot('audioRoute',a);
-   await a.locator('.routes button').last().click();
+   await a.locator('.routes button:has-text("AirPods Pro")').click();
    await a.waitForSelector('.far[data-test-sink=ear]',{state:'attached'});
    console.log('Automatic video speaker, output filtering and Bluetooth switch passed (simulated sinks)')
   }
@@ -224,3 +235,4 @@ const path=require('path');
  }
  assert.deepEqual(errors,[]);await b.close();srv.close();
 })().catch(err=>{console.error(err.message?.slice(0,190),err.stack?.split('\n').slice(-2));process.exit(1)});
+

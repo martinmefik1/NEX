@@ -1,4 +1,4 @@
-import {attachMenu} from './pulse.js?v=151';
+import {attachMenu} from './pulse.js?v=152';
 // Every permission starts with a deliberate tap. The native picker hands over selected files only.
 const paths={
  image:'M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2M3 16l5-5 5 5 3-3 5 5M17 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0',
@@ -121,7 +121,7 @@ function cropper(area,kind,accept){
  return {dispose:()=>observer.disconnect(),save:async()=>{
   if(!w)throw Error('empty');
   const scale=img.naturalWidth/w,sw=area.clientWidth*scale,sh=area.clientHeight*scale;
-  const canvas=document.createElement('canvas'),factor=Math.min(1,(circle?800:1920)/Math.max(sw,sh));
+  const canvas=document.createElement('canvas'),factor=Math.min(1,(circle?(kind==='avatar'?1600:800):1920)/Math.max(sw,sh));
   canvas.width=Math.max(1,Math.round(sw*factor));canvas.height=Math.max(1,Math.round(sh*factor));
   const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
   ctx.drawImage(img,(img.naturalWidth-sw)/2-x*scale,(img.naturalHeight-sh)/2-y*scale,sw,sh,0,0,canvas.width,canvas.height);

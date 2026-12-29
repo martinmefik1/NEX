@@ -1,12 +1,12 @@
-import {popup,line} from './pulse.js?v=151';
-import {hint} from './capture.js?v=151';
-import {unlockSound,notificationPrefs} from './extras.js?v=151';
-import {flow} from './flow.js?v=151';
+import {popup,line} from './pulse.js?v=152';
+import {hint} from './capture.js?v=152';
+import {unlockSound} from './extras.js?v=152';
+import {flow} from './flow.js?v=152';
 const phone='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.85"><path d="M5 3h3l2 5-2.6 2A16 16 0 0 0 14 16.6l2-2.6 5 2v3c0 1-1 2-2 2C10 20 4 14 3 5c0-1 1-2 2-2Z"/></svg>';
 const cam='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.85"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-4v12l-6-4"/></svg>';
 const mic='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.85"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v4"/></svg>';
 const flip='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"><path d="M3 9a9 9 0 0 1 16-3l1 2m0-5v5h-5m6 7a9 9 0 0 1-16 3l-1-2m0 5v-5h5"/></svg>';
-import {makeSource,streamRelay,prepareRelay} from './relay.js?v=151';
+import {makeSource,streamRelay,prepareRelay} from './relay.js?v=152';
 const svg=d=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.85"><path d="'+d+'"/></svg>';
 const output=svg('M3 9h4l5-4v14l-5-4H3z M16 8q4 4 0 8 M19 4q7 8 0 16');
 const people=svg('M15 20a7 7 0 0 0-14 0 M12 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M15 10h8m-4-4v8');
@@ -44,28 +44,66 @@ function errorText(e){
  if(e?.name==='NotReadableError')return 'Камера или микрофон заняты';
  return 'Ошибка связи. Проверьте подключение и повторите звонок.'
 }
+// A media element lets ringback follow the same output as the conversation.
+// Use a short telephone signal with a quiet interval and a click-free envelope.
+function callSignal(inbound,volume){
+ const rate=16000,samples=rate*(inbound?3:4),bytes=new ArrayBuffer(44+samples*2);
+ const view=new DataView(bytes);
+ const tag=(i,str)=>[...str].forEach((ch,n)=>view.setUint8(i+n,ch.charCodeAt(0)));
+ const int=(i,x)=>view.setUint32(i,x,true);
+ tag(0,'RIFF');int(4,bytes.byteLength-8);tag(8,'WAVEfmt ');int(16,16);
+ view.setUint16(20,1,true);view.setUint16(22,1,true);int(24,rate);int(28,rate*2);
+ view.setUint16(32,2,true);view.setUint16(34,16,true);tag(36,'data');int(40,samples*2);
+ const amp=(inbound?6700:3300)*Math.min(1,Math.max(0,volume/100));
+ for(let i=0;i<rate;i++){
+  const t=i/rate,x=inbound?t%.5:t,len=inbound?.36:.86;
+  const env=Math.max(0,Math.min(1,x/.022,(len-x)/.065));
+  const wave=Math.sin(2*Math.PI*(inbound?665:425)*t)+.64*Math.sin(2*Math.PI*(inbound?836:449)*t);
+  view.setInt16(44+2*i,amp*env*wave,true)
+ }
+ return new Blob([bytes],{type:'audio/wav'})
+}
 function silence(s){
- clearInterval(s.bell);s.bell=0;
- for(const n of s.notes)try{n.stop()}catch{}
- s.notes.clear()
+ if(s.vibrating)try{navigator.vibrate?.(0)}catch{}
+ s.vibrating=false;clearInterval(s.bell);s.bell=0;
+ if(s.ringer){
+  const player=s.ringer;s.ringer=null;
+  player.pause();URL.revokeObjectURL(player.src);player.removeAttribute('src');player.remove()
+ }
+ if(s.fallback){try{s.fallback.stop()}catch{}s.fallback.disconnect();s.fallback=null}
+ if(s.$('.hear'))s.$('.hear').hidden=true
 }
 function ring(s,inbound){
  silence(s);
- const play=()=>{
+ if(inbound&&flow.ringVibrate&&navigator.vibrate){
+  const buzz=()=>{try{s.vibrating=navigator.vibrate([240,110,240])}catch{}};
+  buzz();s.bell=setInterval(buzz,3000)
+ }
+ if(!flow.ringtone||!flow.ringVolume)return;
+ const blob=callSignal(inbound,flow.ringVolume),player=s.ringer=new Audio(URL.createObjectURL(blob));
+ player.loop=true;player.hidden=true;s.$('.call-area').append(player);
+ const start=async()=>{
+  if(s!==active||player!==s.ringer||s.fallback)return;
   const ctx=unlockSound();
-  if(!ctx||!notificationPrefs().sound||!flow.volume||flow.ringtone===false)return;
-  const melody=inbound?[[0,587,.34],[.17,740,.35],[.35,880,.57],[.84,740,.26],[1,659,.63]]:[[0,425,.78],[.03,449,.74]];
-  for(const [offset,freq,duration] of melody){
-   const osc=ctx.createOscillator(),gain=ctx.createGain(),t=ctx.currentTime+offset+.015;
-   osc.type='sine';osc.frequency.value=freq;
-   gain.gain.setValueAtTime(0,t);gain.gain.linearRampToValueAtTime(flow.volume*(inbound?.0023:.00092),t+.035);
-   gain.gain.exponentialRampToValueAtTime(.0001,t+duration);
-   osc.connect(gain);gain.connect(ctx.destination);s.notes.add(osc);
-   osc.onended=()=>{osc.disconnect();gain.disconnect();s.notes.delete(osc)};
-   osc.start(t);osc.stop(t+duration+.01)
+  try{
+   if(!inbound&&s.sink&&canRoute()&&player.sinkId!==s.sink)await player.setSinkId(s.sink);
+   if(player!==s.ringer)return;
+   await player.play()
+  }catch{
+   if(player!==s.ringer)return;
+   // Never play a private dial tone on a different output after a routing error.
+   if(ctx?.state==='running'&&!s.sink){
+    try{
+     const buffer=await ctx.decodeAudioData(await blob.arrayBuffer());
+     if(s.ringer!==player||s.fallback||!player.paused)return;
+     const source=s.fallback=ctx.createBufferSource();
+     source.buffer=buffer;source.loop=true;source.connect(ctx.destination);source.start();return
+    }catch{}
+   }
+   if(s.ringer===player)s.$('.hear').hidden=false
   }
  };
- play();s.bell=setInterval(play,inbound?3380:3680)
+ s.retryTone=start;start()
 }
 // One output for relay audio avoids exhausting playback slots in group calls.
 // Each peer retains an independent input and a separate video surface.
@@ -94,7 +132,9 @@ function free(edge){
 }
 function leave(s,message,report=true){
  if(!s||s!==active)return;
- active=null;silence(s);clearInterval(s.clock);clearTimeout(s.noteTimer);
+ active=null;silence(s);
+ if(s.priorAudioType)try{navigator.audioSession.type=s.priorAudioType}catch{}
+ clearInterval(s.clock);clearTimeout(s.noteTimer);
  if(report&&(s.sent||s.entering))rpc('leave',s.id).catch(()=>{});
  s.warm?.close();
  if(s.deviceChange)navigator.mediaDevices?.removeEventListener?.('devicechange',s.deviceChange);
@@ -114,7 +154,7 @@ function panel(p,video,incoming,id){
  const modal=popup('Звонок','<div class="call-area"><div class="participants"></div><video playsinline muted autoplay class="near" hidden></video><div class="call-line"><span></span><strong></strong><small></small></div><div class="call-msg" role="status" hidden></div><button class="hear" hidden>Включить звук</button><div class="call-controls"></div><section class="call-sheet" hidden></section></div>');
  modal.classList.add('in-call');modal.setAttribute('aria-label','Звонок');
  const $=q=>modal.querySelector(q);
- const s=active={id,video,modal,$,incoming,phase:incoming?'incoming':'preparing',sent:incoming,notes:new Set(),edges:new Map(),members:[],rev:-1,front:true,deadline:Date.now()+52000,other:p.id,sink:'',route:'',routeSeq:0,lastSeen:Date.now()};
+ const s=active={id,video,modal,$,incoming,phase:incoming?'incoming':'preparing',sent:incoming,edges:new Map(),members:[],rev:-1,front:true,deadline:Date.now()+52000,other:p.id,sink:'',route:'',routeSeq:0,lastSeen:Date.now()};
  s.name=person=>{$('.call-line strong').textContent=person.display_name||person.name;$('.call-line span').innerHTML=avatar(person)};
  s.name(p);
  s.message=t=>{const el=$('.call-msg');el.textContent=t;el.hidden=false;clearTimeout(s.noteTimer);s.noteTimer=setTimeout(()=>el.hidden=true,3700)};
@@ -126,12 +166,13 @@ function panel(p,video,incoming,id){
  modal.oncancel=e=>{e.preventDefault();if(!$('.call-sheet').hidden)$('.call-sheet').hidden=true;else end()};
  modal.addEventListener('close',()=>{if(s===active)end()});modal.addEventListener('keydown',e=>e.stopPropagation());
  s.hang();
- $('.hear').onclick=()=>{unlockSound();$('.hear').hidden=true;s.edges.forEach(e=>play(s,e))};
+ $('.hear').onclick=()=>{unlockSound();$('.hear').hidden=true;if(s.ringer)s.retryTone();s.edges.forEach(e=>play(s,e))};
  if(incoming){s.control('answer-call','Ответить',video?cam:phone,()=>join(s));ring(s,true)}
  s.clock=setInterval(()=>watch(s),500);watch(s);return s
 }
 function play(s,e){
  if(e.dead||active!==s||!e.player.srcObject)return;
+ if(e.player.routing){e.player.routing.then(()=>play(s,e));return}
  e.player.play().catch(()=>{if(!e.dead&&s===active&&e.player.paused)s.$('.hear').hidden=false})
 }
 function sheet(s,title,html){
@@ -141,11 +182,12 @@ function sheet(s,title,html){
 }
 const bluetooth=svg('M6 7l12 10-6 5V2l6 5L6 17');
 const isBT=d=>/bluetooth|\bbt\b|airpods|beats\b|buds\b|hands[- ]?free|блюту[зс]|a2dp|wireless stereo/i.test(d.label);
-const isSpeaker=d=>!isBT(d)&&!/earpiece|earphone|headphone|headset|usb|hdmi|head.set|receiver|разговорн|наушник|гарнитур/i.test(d.label)&&/speaker|динамик|громк|haut.parleur|altavoz|lautsprecher|vivavoce/i.test(d.label);
+const isReceiver=d=>!isBT(d)&&/ear[ -]?piece|receiver|handset|разговорн|при[её]мник|телефонная трубка/i.test(d.label);
+const isSpeaker=d=>!isReceiver(d)&&!isBT(d)&&!/earpiece|earphone|headphone|headset|usb|hdmi|head.set|receiver|разговорн|наушник|гарнитур/i.test(d.label)&&/speaker|динамик|громк|haut.parleur|altavoz|lautsprecher|vivavoce/i.test(d.label);
 const outputDevices=async()=>{
  try{
-  return (await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audiooutput'&&d.deviceId&&d.deviceId!=='communications')
-   .sort((a,b)=>Number(a.deviceId==='default')-Number(b.deviceId==='default'))
+  return (await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audiooutput'&&d.deviceId)
+   .sort((a,b)=>Number(['default','communications'].includes(a.deviceId))-Number(['default','communications'].includes(b.deviceId)))
  }catch{return []}
 };
 const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1;
@@ -153,26 +195,28 @@ const systemHelp=ios?'На iPhone откройте Пункт управлени
 const canRoute=()=>typeof HTMLMediaElement.prototype.setSinkId==='function';
 function outputLabel(s){
  const b=s.$('.output-call');if(!b)return;
- b.querySelector('i').innerHTML=s.route==='bt'?bluetooth:output;
- b.querySelector('span').textContent=s.route==='bt'?'Bluetooth':s.route==='speaker'?'Динамик':'Звук';
- b.ariaLabel='Вывод звука · '+(s.route==='bt'?'Bluetooth':s.route==='speaker'?'Громкая связь':'Выбирает система')
+ const title={bt:'Bluetooth',speaker:'Динамик',receiver:'Приёмник',other:'Гарнитура'}[s.route]||'Звук';
+ b.querySelector('i').innerHTML=s.route==='bt'?bluetooth:s.route==='receiver'?phone:output;
+ b.querySelector('span').textContent=title;
+ b.ariaLabel='Вывод звука · '+title
 }
-const outputs=s=>[...new Set([...s.edges.values()].map(e=>e.player))];
+const outputs=s=>[...new Set([s.ringer,...[...s.edges.values()].map(e=>e.player)].filter(Boolean))];
 function routeNewPlayer(s,player){
  if(!s.sink||!canRoute())return;
  const seq=s.routeSeq;
- player.setSinkId(s.sink).catch(()=>{
+ player.routing=player.setSinkId(s.sink).catch(()=>{
   if(player.isConnected&&s===active&&seq===s.routeSeq){
-   setRoute(s,'','');s.message('Выход недоступен. Выберите устройство в системе.')
+   setRoute(s,'','');s.message('Выход недоступен. Выберите устройство заново.')
   }
- })
+ }).finally(()=>{player.routing=null})
 }
 async function setRoute(s,id,route){
  if(active!==s||!canRoute())return false;
  const seq=++s.routeSeq,prev=s.sink;
  s.sink=id;
  try{
-  await Promise.all(outputs(s).map(player=>player.setSinkId(id)));
+  const changes=await Promise.allSettled(outputs(s).map(player=>player.setSinkId(id)));
+  if(changes.some(x=>x.status==='rejected'))throw Error('output unavailable');
   if(active!==s||seq!==s.routeSeq)return false;
   s.route=route;outputLabel(s);return true
  }catch{
@@ -183,16 +227,18 @@ async function setRoute(s,id,route){
   return false
  }
 }
-async function preferSpeaker(s){
- if(!s.video||!canRoute()||s!==active)return;
+const routeKind=d=>isBT(d)?'bt':isReceiver(d)?'receiver':isSpeaker(d)?'speaker':'other';
+async function preferOutput(s){
+ if(!canRoute()||s!==active)return;
  const seq=s.routeSeq,devices=await outputDevices();
- if(seq!==s.routeSeq||s!==active)return;
- if(s.route==='bt'&&devices.some(d=>d.deviceId===s.sink))return;
- const speaker=devices.find(isSpeaker);
- if(speaker&&s.sink===speaker.deviceId)return;
- if(speaker||s.sink){
-  const ok=await setRoute(s,speaker?.deviceId||'',speaker?'speaker':'');
-  if(!ok&&s===active&&seq+1===s.routeSeq)await setRoute(s,'','')
+ if(seq!==s.routeSeq||s!==active||!devices.length)return;
+ if(s.manual&&devices.some(d=>d.deviceId===s.sink))return;
+ s.manual=false;
+ const preferred=s.video&&flow.videoSpeaker?devices.find(isSpeaker):devices.find(isReceiver);
+ if(preferred&&s.sink===preferred.deviceId)return;
+ if(preferred||s.sink){
+  const ok=await setRoute(s,preferred?.deviceId||'',preferred?routeKind(preferred):'');
+  if(!ok&&s===active&&seq+1===s.routeSeq)s.message('Не удалось выбрать динамик. Откройте меню звука.')
  }
 }
 async function routes(s){
@@ -205,43 +251,27 @@ async function routes(s){
  };
  const choose=async(id,label,route='')=>{
   if(await setRoute(s,id,route)){
-   s.message(label);if(list.isConnected)el.hidden=true
+   s.manual=true;s.message(label);if(list.isConnected)el.hidden=true
   }else note.textContent='Не удалось переключить звук. '+systemHelp
  };
  note.textContent=systemHelp;
  const devices=canRoute()?await outputDevices():[];
  if(active!==s||!list.isConnected)return;
- if(s.video){
-  const speaker=devices.find(isSpeaker),bt=devices.filter(d=>isBT(d)&&d.deviceId!=='default');
-  const help=()=>{note.textContent='Этот выход доступен через систему. '+systemHelp};
-  option(output,'Громкая связь',()=>speaker?choose(speaker.deviceId,'Громкая связь','speaker'):s.sink?choose('','Звук системы'):help(),s.route==='speaker');
-  option(bluetooth,'Bluetooth',async()=>{
-   if(bt.length===1)return choose(bt[0].deviceId,bt[0].label,'bt');
-   if(bt.length>1){
-    list.replaceChildren();
-    for(const d of bt)option(bluetooth,d.label,()=>choose(d.deviceId,d.label,'bt'),d.deviceId===s.sink);
-    return
-   }
-   if(!canRoute()||!md.selectAudioOutput)return help();
-   try{
-    const d=await md.selectAudioOutput();
-    if(isBT(d))await choose(d.deviceId,d.label,'bt');
-    else note.textContent='Не удалось распознать Bluetooth-устройство. '+systemHelp
-   }catch(err){if(err.name!=='AbortError')help()}
-  },s.route==='bt');
-  if(speaker&&bt.length)note.textContent='Для видео по умолчанию используется динамик. Вы можете переключиться на подключённое Bluetooth-устройство.';
-  return
+ const receiver=devices.find(isReceiver),speaker=devices.find(isSpeaker);
+ const add=(d,name,icon)=>option(icon,name,()=>choose(d.deviceId,name,routeKind(d)),s.sink===d.deviceId);
+ if(receiver)add(receiver,'Приёмник',phone);
+ if(speaker)add(speaker,'Громкая связь',output);
+ for(const d of devices){
+  if(d===speaker||d===receiver||['default','communications'].includes(d.deviceId))continue;
+  add(d,d.label||'Аудиоустройство',isBT(d)?bluetooth:output)
  }
- if(canRoute()){
-  option(output,'Системный выход',()=>choose('','Звук системы'),!s.sink);
-  if(md.selectAudioOutput)option(output,'Выбрать устройство…',async()=>{
-   try{const d=await md.selectAudioOutput();await choose(d.deviceId,d.label||'Выход выбран')}catch(err){if(err.name!=='AbortError')note.textContent='Разрешите выбор аудиоустройства в браузере.'}
-  });
-  for(const d of devices.filter(d=>d.deviceId!=='default')){
-   const name=d.label||'Аудиоустройство';
-   option(output,name,()=>choose(d.deviceId,name),s.sink===d.deviceId)
-  }
- }
+ if(canRoute()&&md?.selectAudioOutput)option(output,'Выбрать устройство…',async()=>{
+  try{
+   const d=await md.selectAudioOutput();
+   await choose(d.deviceId,d.label||'Выход выбран',routeKind(d))
+  }catch(err){if(err.name!=='AbortError')note.textContent='Разрешите выбор аудиоустройства в браузере.'}
+ });
+ if(speaker&&receiver)note.textContent='Выбор действует до конца звонка.';
  const media=[...s.edges.values()][0]?.player;
  if(media?.webkitShowPlaybackTargetPicker)option(output,'Открыть меню вывода звука',()=>{
   try{media.webkitShowPlaybackTargetPicker()}catch{s.message('Выберите выход звука в Пункте управления')}
@@ -308,7 +338,7 @@ function controls(s){
  };
  const mute=s.control('mute-call','Микрофон',mic,()=>toggle('audio',mute));
  s.control('output-call','Звук',output,()=>routes(s));
- mute.setAttribute('aria-pressed','false');
+ mute.setAttribute('aria-pressed',String(flow.startMuted));mute.classList.toggle('off',flow.startMuted);
  if(s.video){
   const v=s.control('video-call','Камера',cam,()=>toggle('video',v));
   v.setAttribute('aria-pressed','false');
@@ -492,7 +522,11 @@ function apply(s,row){
 }
 async function join(s){
  if(active!==s||s.joining)return;
- s.joining=true;s.phase='preparing';silence(s);s.ctx=unlockSound();
+ s.joining=true;s.phase='preparing';silence(s);
+ try{
+  if(navigator.audioSession){s.priorAudioType=navigator.audioSession.type;navigator.audioSession.type='play-and-record'}
+ }catch{}
+ s.ctx=unlockSound();
  s.$('.answer-call')?.remove();watch(s);
  try{
   if(!navigator.mediaDevices?.getUserMedia)throw Error('permissions');
@@ -501,16 +535,16 @@ async function join(s){
   const media=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,sampleRate:{ideal:48000},channelCount:{ideal:1}},video:s.video?camera('user'):false});
   if(s!==active){stop(media);return}
   s.stream=media;
+  if(flow.startMuted)for(const track of media.getAudioTracks())track.enabled=false;
   if(s.video){const v=s.$('.near');v.srcObject=media;v.hidden=false;v.play().catch(()=>{})}
   controls(s);
-  if(s.video){
-   s.deviceChange=()=>preferSpeaker(s);
-   navigator.mediaDevices.addEventListener?.('devicechange',s.deviceChange);
-   preferSpeaker(s)
-  }
+  s.deviceChange=()=>preferOutput(s);
+  navigator.mediaDevices.addEventListener?.('devicechange',s.deviceChange);
+  const routing=preferOutput(s);
   const savedDB=db,token=device;
   s.entering=true;
   const row=await enterRoom(s);
+  await Promise.race([routing,new Promise(done=>setTimeout(done,550))]);
   if(!row)throw Error('empty response');
   if(s!==active){savedDB.rpc('nex_rtc',{op:'leave',rid:s.id,device_id:token}).then(()=>{});return}
   s.sent=true;s.joining=false;apply(s,row);wake()
@@ -559,7 +593,7 @@ function resumeCall(){
   if(s.ctx?.state!=='running')s.ctx?.resume().catch(()=>{});
   if(s.video&&s.stream.getVideoTracks()[0]?.enabled)s.$('.near').play().catch(()=>{});
   for(const e of s.edges.values())if(e.player.paused)play(s,e);
-  preferSpeaker(s)
+  preferOutput(s)
  }
  wake()
 }

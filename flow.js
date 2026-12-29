@@ -1,6 +1,6 @@
-import {line} from './pulse.js?v=151';
+import {line} from './pulse.js?v=152';
 const key='nex.flow.1';
-export const flow={auto:true,calls:true,compact:false,previews:true,motion:true,stories:true,sounds:true,enter:true,detail:false,volume:62,precise:false,speech:"ui",glass:true,glassDepth:68,slim:true,ringtone:true,autoStory:true,press:true,toolbar:true};
+export const flow={auto:true,calls:true,compact:false,previews:true,motion:true,stories:true,sounds:true,enter:true,detail:false,volume:62,precise:false,speech:"ui",glass:true,glassDepth:68,slim:true,ringtone:true,ringVolume:75,ringVibrate:true,videoSpeaker:true,startMuted:false,onlineBadges:true,keepDrafts:true,autoStory:true,press:true,toolbar:true};
 try{
  const prefs=JSON.parse(localStorage.getItem(key));
  for(const k in flow)if(typeof prefs?.[k]===typeof flow[k])flow[k]=prefs[k]
@@ -10,7 +10,7 @@ export function renewMotion(el){
  el.animate?.([{opacity:.25,transform:'translateY(7px)'},{opacity:1,transform:'none'}],{duration:225,easing:'cubic-bezier(.15,.7,.25,1)'})
 }
 export function applyFlow(){
- for(const k of ['auto','compact','previews','motion','stories','detail','glass','slim','press','toolbar'])document.documentElement.dataset[k]=String(flow[k]);
+ for(const k of ['auto','compact','previews','motion','stories','detail','glass','slim','press','toolbar','onlineBadges'])document.documentElement.dataset[k]=String(flow[k]);
  const glass=Math.min(100,Math.max(0,flow.glassDepth));
  document.documentElement.style.setProperty('--frost',(99-glass*.37)+'%');
  document.documentElement.style.setProperty('--blur',(6+glass*.19)+'px');
@@ -18,17 +18,17 @@ export function applyFlow(){
 }
 export function extraPanel(){
  const rows=[
- ['Чаты',[['compact','Компактный список','Больше диалогов на экране'],['previews','Текст в списке чатов','Показывать последнюю реплику'],['stories','Истории','Показывать над списком чатов'],['enter','Отправка по Enter','Shift + Enter переносит строку']]],
- ['Видео и звонки',[['precise','Улучшенная расшифровка','Более крупная модель, около 275 МБ. Требует больше памяти и времени.'],['ringtone','Рингтон и гудки','Звуки входящего и исходящего вызовов'],['autoStory','Листать истории автоматически','Перейти к следующей после просмотра'],['auto','Автопросмотр кружков','Без звука, только на экране'],['calls','Входящие звонки','Принимать вызовы, пока открыт NEX'],['sounds','Сигнал внутри чата','Короткий звук вместо баннера']]],
+ ['Чаты',[['onlineBadges','Статус в сети','Зелёные точки рядом с аватарами'],['keepDrafts','Сохранять черновики','При переходах между чатами до закрытия страницы'],['compact','Компактный список','Больше диалогов на экране'],['previews','Текст в списке чатов','Показывать последнюю реплику'],['stories','Истории','Показывать над списком чатов'],['enter','Отправка по Enter','Shift + Enter переносит строку']]],
+ ['Видео и звонки',[['precise','Улучшенная расшифровка','Более крупная модель, около 275 МБ. Требует больше памяти и времени.'],['ringtone','Рингтон и гудки','Независимо от звука сообщений'],['ringVibrate','Вибрация вызова','Если устройство поддерживает вибрацию'],['videoSpeaker','Громкая связь для видео','Выбирать динамик при начале видеозвонка, если он доступен'],['startMuted','Начинать с выключенным микрофоном','Включайте микрофон вручную в каждом звонке'],['autoStory','Листать истории автоматически','Перейти к следующей после просмотра'],['auto','Автопросмотр кружков','Без звука, только на экране'],['calls','Входящие звонки','Принимать вызовы, пока открыт NEX'],['sounds','Сигнал внутри чата','Короткий звук вместо баннера']]],
  ['Интерфейс',[['slim','Больше места на телефоне','Уменьшить отступы в списке чатов и диалогах'],['toolbar','Быстрый доступ к стикерам','Кнопка рядом с полем сообщения'],['press','Отклик при нажатии','Анимация кнопок и долгого нажатия'],['glass','Liquid Glass','Прозрачные панели и размытие фона'],['motion','Плавные переходы','Учитывают настройки движения устройства'],['detail','Контрастные сообщения','Выделить границы сообщений']]]];
  const language='<label class="speech-choose">Язык голосовых и кружков<select data-flow="speech">'+Object.entries({ui:'Как в NEX',ru:'Русский',en:'English',de:'Deutsch',fr:'Français',es:'Español',tr:'Türkçe',uk:'Українська',auto:'Определять по записи'}).map(([v,n])=>'<option value="'+v+'" '+(v===flow.speech?'selected':'')+'>'+n+'</option>').join('')+'</select></label>';
- return rows.map(([group,items])=>'<div class="settings-group"><h3>'+group+'</h3><div class="settings-section">'+items.map(([id,text,desc])=>'<label class="switch-row"><span><strong>'+text+'</strong><small>'+desc+'</small></span><input type="checkbox" data-flow="'+id+'" '+(flow[id]?'checked':'')+'></label>').join('')+(group==='Интерфейс'?rangeControl('glassDepth','Прозрачность стекла'):group==='Видео и звонки'?language:'')+'</div></div>').join('')
+ return rows.map(([group,items])=>'<div class="settings-group"><h3>'+group+'</h3><div class="settings-section">'+items.map(([id,text,desc])=>'<label class="switch-row"><span><strong>'+text+'</strong><small>'+desc+'</small></span><input type="checkbox" data-flow="'+id+'" '+(flow[id]?'checked':'')+'></label>').join('')+(group==='Интерфейс'?rangeControl('glassDepth','Прозрачность стекла'):group==='Видео и звонки'?rangeControl('ringVolume','Громкость звонка')+language:'')+'</div></div>').join('')
 }
 export function rangeControl(k,title){
  return '<label class="volume-control"><span>'+title+'</span><output>'+flow[k]+'%</output><input type="range" min="0" max="100" step="1" value="'+flow[k]+'" data-flow="'+k+'" style="--level:'+flow[k]+'%"></label>'
 }
 document.addEventListener('input',e=>{
- const k=e.target.dataset.flow;if(!['glassDepth','volume'].includes(k))return;
+ const k=e.target.dataset.flow;if(!['glassDepth','volume','ringVolume'].includes(k))return;
  flow[k]=Number(e.target.value);e.target.previousElementSibling.value=flow[k]+'%';
  e.target.style.setProperty('--level',flow[k]+'%');if(k==='glassDepth')applyFlow()
 });
@@ -152,7 +152,7 @@ export function addTranscript(slot,media,m){
    const audio=await audioSlice(media.src);if(job!==id)return;
    if(!audio){finish("В записи не слышно речи.");return}
    if(workerMode!==precise){worker?.terminate();worker=null;workerMode=precise}
-   worker??=new Worker(new URL('./speech.js?v=151',import.meta.url),{type:'module'});
+   worker??=new Worker(new URL('./speech.js?v=152',import.meta.url),{type:'module'});
    worker.onerror=failed;guard=setTimeout(failed,300000);
    worker.onmessage=({data})=>{
     if(job!==id)return;

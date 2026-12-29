@@ -357,3 +357,30 @@ dialog.pulse-dialog.dial-card{border:1px solid var(--line);border-radius:34px;ba
 
 .immersive .story-retry{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:4;display:grid;gap:12px;width:min(280px,86%);border-radius:24px;padding:20px;background:#15192de0;border:1px solid #ffffff36;color:white;backdrop-filter:blur(20px)}
 .immersive .story-retry span{padding:10px 14px;background:#ffffff25;border-radius:20px}
+
+/* Conversation titles span all remaining space. Keep the text stationary on press. */
+@media (pointer:fine){
+ #app :is(.peer-profile-btn,.channel-head,.account-btn,.settings-person,.chat-row,.view-member,.story-by):is(:active,:focus,:hover){
+  animation:none!important;scale:1!important;transform:none!important;transition-property:background-color,color!important
+ }
+}
+html[data-online-badges=false] :is(.presence-wrap.present,#peer-avatar.present,.profile-hero.present .profile-avatar)::after{display:none}
+#app:not(.saved-mode) #saved-thread,#app.saved-mode :is(.news-channel,.service-channel){display:none!important}
+#app .saved-icon{background:linear-gradient(145deg,var(--accent-solid),#7064da);color:white}
+#saved-thread .saved-list{min-height:0;flex:1;overflow:auto;overscroll-behavior:contain}
+#saved-thread .saved-list article{margin:8px 0 8px auto;width:fit-content;max-width:min(86%,650px);background:var(--panel);box-shadow:0 1px 3px #0000000c;font-size:var(--message-size,16px)}
+#saved-thread .saved-empty{max-width:380px;padding:18px 22px;margin:12vh auto 0;text-align:center;border-radius:20px;line-height:1.55;font-size:14px;color:var(--muted);background:var(--panel)}
+#saved-thread .saved-list .goto-saved{color:var(--accent)}
+#saved-thread .pending-photo:not([hidden]){display:flex;align-items:center;gap:10px;padding:6px;color:var(--accent)}
+#saved-thread .pending-photo img{width:50px;height:50px;object-fit:cover;border-radius:9px}
+#app .private-scroll.thread-wall{background-image:linear-gradient(#10152826,#10152826),var(--thread-photo);background-position:center;background-size:cover;background-repeat:no-repeat}
+.picture-options section{display:flex;align-items:center;gap:10px}
+.picture-options .setting-row{justify-content:flex-start;display:flex;gap:14px;align-items:center;flex:1}
+.picture-preview{display:grid;place-items:center;width:50px;height:50px;overflow:hidden;border-radius:13px;background:var(--accent-soft);color:var(--accent)}
+.picture-preview.icon{border-radius:50%}
+.picture-preview img{width:100%;height:100%;object-fit:cover}
+.picture-options .red-x:not([hidden]){position:static;display:grid;place-items:center;width:38px;height:38px;color:#dc454c}
+#account-dialog [data-nex=chat-photo]{display:flex;gap:11px;align-items:center;justify-content:center;color:var(--accent)}
+#saved-thread .post-search[hidden],.picture-options .red-x[hidden],#saved-thread .pending-photo[hidden],.call-area .hear[hidden]{display:none!important}
+#saved-thread .post-search input{min-width:0}
+#saved-thread .post-search{display:flex;align-items:center}

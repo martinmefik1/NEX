@@ -1,0 +1,101 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+// Exercise the real entry point, with an in-memory client. No real sessions or external requests.
+module.exports=async function personal(browser,mobile){
+ const page=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1320,height:840},isMobile:mobile,hasTouch:mobile,serviceWorkers:'block'});
+ const errors=[];
+ page.on('pageerror',err=>{errors.push(err.message);console.error(err.stack?.slice(0,320))});
+ page.setDefaultTimeout(4600);
+ await page.route('**/*',r=>{
+  const u=new URL(r.request().url());
+  if(u.origin!=='https://nex.invalid')return r.abort();
+  const file=u.pathname.slice(1)||'index.html';
+  if(file==='vendor/supabase-js.js')return r.fulfill({contentType:'text/javascript',body:fs.readFileSync('tests/mock-session.mjs','utf8')});
+  if(file.includes('..')||!fs.existsSync(file))return r.abort();
+  return r.fulfill({path:file})
+ });
+ await page.addInitScript(()=>{
+  localStorage.setItem('nex.seen.update','never');localStorage.setItem('nex.storage.choice.1','required')
+ });
+ const click=s=>page.click(s),wait=s=>page.waitForSelector(s),el=s=>page.locator(s);
+ try{
+  await page.goto('https://nex.invalid/');
+  await wait('.real-chat');
+  await page.waitForFunction(()=>document.querySelectorAll('#posts .post').length===2);
+  assert(!(await el('#posts').textContent()).includes('Раньше'));
+  assert.equal(await el('#posts .post-album span').count(),0);
+  assert.equal(await el('#posts .post-album img').count(),2);
+  await wait('#service-unread');
+  await click('#service-row');
+  await page.waitForFunction(()=>logins[0].seen);
+  assert(!await page.evaluate(()=>logins[0].confirmed));
+  assert(await el('#service-unread').isHidden());
+  if(mobile){await click('.service-channel .back');await wait('#service-row')}else await click('#channel-row');
+  await click('#service-row');
+  assert.equal(await el('#login-checks article').count(),0);
+  if(mobile){await click('.service-channel .back');await wait('#channel-row')}
+  await click('.mobile-nav [data-action=settings]');
+  assert.equal(await el('#settings-panel [data-nex=saved]').count(),0);
+  await click('#settings-panel [data-action=flow]');
+  await click('#settings-panel .modal-head button:last-child');
+  await click('#settings-panel [data-nex=devices]');
+  await click('#account-content [data-nex=security]');
+  await click('#account-content .modal-head button:last-child');
+  await wait('#other-devices');
+  await click('#account-content .modal-head button:first-child');
+  await click('#settings-panel .modal-head button:last-child');
+  console.log('Private login read without approval, separate news, settings depth OK',mobile);
+  await click('[data-nex=find]');await click('[data-nex=create-group]');
+  assert.equal(await el('.member-search').count(),0);
+  await page.fill('#nex-create-room input[name=title]','Моя группа');
+  await click('#nex-create-room [type=submit]');
+  assert.equal(await el('.pick-person input').count(),1);
+  await click('.pick-person input');
+  await click('#account-content [data-nex=group-details]');
+  assert.equal(await el('#nex-create-room input[name=title]').inputValue(),'Моя группа');
+  await click('#nex-create-room [type=submit]');
+  assert(await el('.pick-person input').isChecked());
+  await click('#nex-create-room [type=submit]');
+  await wait('#private-workspace #peer-name');
+  assert.equal(await page.evaluate(()=>tables.nex_room_members.length),1);
+  if(mobile)await click('#private-workspace .back');
+  await click('.real-chat[data-nex=saved]');
+  await page.fill('#saved-thread textarea','личная заметка');
+  await click('#saved-thread [type=submit]');
+  await wait('.saved-list article');
+  assert.equal(await page.evaluate(()=>tables.nex_saved.length),1);
+  assert(await el('#private-workspace').isHidden());
+  assert(await el('.news-channel').isHidden());
+  console.log('30 day picker, previous step, selection, Saved Messages OK',mobile);
+  await click('#saved-thread .saved-icon');
+  const pick=async selector=>{
+   await click(selector);
+   await el('[data-pick=image] input').setInputFiles('icons/icon-192.png');
+   await click('.picker-buttons .form-primary:enabled')
+  };
+  await pick('.picture-options section:first-child .setting-row');
+  await wait('#saved-thread .saved-icon img');
+  await pick('.picture-options section:last-child .setting-row');
+  await wait('#saved-thread .thread-wall');
+  await click('.pulse-dialog .dismiss');
+  if(mobile)await click('#saved-thread .back');
+  await click('[data-nex=peer]:has-text("Дима")');
+  await wait('#private-messages .private-msg');
+  assert(await el('#saved-thread').isHidden());
+  assert.equal(await el('#peer-avatar img,#private-scroll.thread-wall').count(),0);
+  await page.evaluate(()=>{window.online=true;signals.nex_presence_events({})});
+  await wait('#peer-avatar.present');
+  assert((await el('#peer-username').textContent()).includes('в сети'));
+  if(!mobile){
+   const name=el('#peer-name'),a=await name.boundingBox();
+   await page.mouse.move(a.x+a.width*.75,a.y+7);await page.mouse.down();await page.waitForTimeout(190);
+   assert.deepEqual(await name.boundingBox(),a);await page.mouse.up();
+   await wait('[data-nex=chat-photo]');await click('#account-content .modal-head button:last-child')
+  }
+  await page.evaluate(()=>{window.online=false;signals.nex_presence_events({})});
+  await page.waitForFunction(()=>!document.querySelector('#peer-avatar.present'));
+  assert(!errors.length,errors.join(', '));
+  console.log('Independent icon and wallpaper, online and offline events, stable header OK',mobile)
+ }catch(e){console.error((await page.locator('body').innerText()).slice(0,480));throw e}
+ finally{await page.close()}
+};

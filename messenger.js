@@ -1593,7 +1593,7 @@ async function scanQR(){
  }catch{if(run===scannerRun){stopScanner();const el=$('#scan-status');if(el)el.textContent='Разрешите NEX доступ к камере в настройках браузера и откройте сканер снова.'}}
 }
 const awaitingSeen=new Set(),readLogins=new Set();
-const unreadLogin=d=>!d.confirmed&&!d.seen&&!readLogins.has(d.sid);
+const unreadLogin=d=>d.pending||!d.confirmed&&!d.seen&&!readLogins.has(d.sid);
 function serviceOpen(){return unlocked&&!document.hidden&&root.matches('.service-mode.in-chat')&&$('#service-timeline').clientHeight>0}
 const loginReader=new IntersectionObserver(events=>{
  if(!serviceOpen()||document.querySelector('dialog[open]'))return;
@@ -1608,7 +1608,7 @@ function observeLogins(){
  if(serviceOpen())for(const el of document.querySelectorAll('#login-checks [data-login]'))loginReader.observe(el)
 }
 async function markLoginRead(sid){
- if(awaitingSeen.has(sid))return;
+ if(awaitingSeen.has(sid)||sessions.find(a=>a.sid===sid)?.pending)return;
  const g=generation;
  awaitingSeen.add(sid);
  try{
@@ -1634,7 +1634,7 @@ function showRelease(){
  if(document.hidden||busy||issuedCodes||document.querySelector('dialog[open]')||thread()||root.classList.contains('saved-mode')){
   releaseTimer=setTimeout(showRelease,4000);return
  }
- const dlg=popup('Вышла новая версия NEX '+v,'<div class="release-info"><img src="./icons/news.svg?v=170" width="56" alt=""><p>Новые функции в чатах — плеер, несколько закреплений и тихая отправка. В настройках появились история звонков, контакты и код-пароль.</p></div><div class="install-note"><strong>Как переустановить NEX на iPhone</strong><p>Если с экрана «Домой» запускается старая версия, сохраните черновики и проверьте, что помните пароль. После переустановки может потребоваться вход.</p><ol><li>Зажмите значок NEX и удалите веб‑приложение с экрана «Домой».</li><li>Откройте <a href="'+REDIRECT+'" target="_blank" rel="noopener">NEX в Safari</a> и нажмите «Поделиться».</li><li>Выберите «На экран Домой» → «Добавить». Откройте NEX с нового значка.</li></ol></div><label class="release-stop"><input type="checkbox">Больше не показывать</label><button class="form-primary">Понятно</button>');
+ const dlg=popup('Вышла новая версия NEX '+v,'<div class="release-info"><img src="./icons/news.svg?v=170" width="56" alt=""><p>Открывайте ссылки в переписке, пересылайте сразу в несколько чатов и отправляйте одноразовые фото. В настройках появились конструктор тем, каталог каналов и сервисы NEX.</p></div><div class="install-note"><strong>Как переустановить NEX на iPhone</strong><p>Если с экрана «Домой» запускается старая версия, сохраните черновики и проверьте, что помните пароль. После переустановки может потребоваться вход.</p><ol><li>Зажмите значок NEX и удалите веб‑приложение с экрана «Домой».</li><li>Откройте <a href="'+REDIRECT+'" target="_blank" rel="noopener">NEX в Safari</a> и нажмите «Поделиться».</li><li>Выберите «На экран Домой» → «Добавить». Откройте NEX с нового значка.</li></ol></div><label class="release-stop"><input type="checkbox">Больше не показывать</label><button class="form-primary">Понятно</button>');
  dlg.classList.add('release-news');
  dlg.querySelector('.dismiss').hidden=true;
  dlg.oncancel=e=>e.preventDefault();
@@ -1663,7 +1663,7 @@ function drawLogins(){
  $('#session-preview').textContent=unverified.length?'Проверьте вход в аккаунт':sessions.length?'Нет новых входов':'Входы и безопасность аккаунта';
  const card=(d,full)=>{
   const info=d.here?deviceInfo():deviceInfo(d.agent||'');
-  return '<article data-login="'+esc(d.sid)+'" class="login-review'+(d.confirmed?' approved':'')+'">'+(full?(d.confirmed?'<strong>'+line('shield')+' Вход подтверждён</strong>':'<strong>Вход выполнен с известного вам устройства?</strong>'):'')+'<div>'+info.icon+'<span><b>'+esc(d.nickname||info.platform)+' · '+esc(info.browser)+'</b><small>'+esc(fullDate(d.started))+(d.here?' · Это устройство':'')+'</small></span></div><footer>'+(full?'':'<button data-rename="'+esc(d.sid)+'">Имя</button>')+(d.confirmed?'':'<button data-review="confirm" data-session="'+esc(d.sid)+'">Да, моё устройство</button>')+'<button data-review="end" data-session="'+esc(d.sid)+'">Завершить сеанс</button></footer></article>'
+  return '<article data-login="'+esc(d.sid)+'" class="login-review'+(d.confirmed&&!d.pending?' approved':'')+'">'+(full?(d.pending?'<strong>Разрешить доступ новому устройству?</strong>':d.confirmed?'<strong>'+line('shield')+' Вход подтверждён</strong>':'<strong>Вход выполнен с известного вам устройства?</strong>'):'')+'<div>'+info.icon+'<span><b>'+esc(d.nickname||info.platform)+' · '+esc(info.browser)+'</b><small>'+esc(fullDate(d.started))+(d.here?' · Это устройство':'')+'</small></span></div><footer>'+(full?'':'<button data-rename="'+esc(d.sid)+'">Имя</button>')+(d.confirmed&&!d.pending?'':'<button data-review="confirm" data-session="'+esc(d.sid)+'">'+(d.pending?'Разрешить':'Да, моё устройство')+'</button>')+'<button data-review="end" data-session="'+esc(d.sid)+'">'+(d.pending?'Отклонить':'Завершить сеанс')+'</button></footer></article>'
  };
  // Keep visible actions usable until the reader leaves the service channel.
  const retained=serviceOpen()?new Set([...box.querySelectorAll('[data-login]')].map(el=>el.dataset.login)):new Set();
@@ -1699,7 +1699,10 @@ setInterval(()=>{if(Date.now()-sessionCheck>29000)reviewLogins()},32000);
 document.addEventListener('click',e=>{
  const btn=e.target.closest('[data-review]');if(!btn||!unlocked)return;
  const sid=btn.dataset.session,d=sessions.find(x=>x.sid===sid);if(!d)return;
- if(btn.dataset.review==='confirm')return reviewLogins('confirm',sid);
+ if(btn.dataset.review==='confirm'){
+  if(!d.pending||confirm('Вы входите с этого устройства? Ему станет доступна ваша переписка.'))return reviewLogins('confirm',sid);
+  return
+ }
  const check=popup('Завершить сеанс?','<p class="auth-note">'+(d.here?'Вы выйдете из NEX на этом устройстве.':'На выбранном устройстве потребуется повторный вход.')+'</p><button class="form-primary">Завершить сеанс</button>');
  check.querySelector('.form-primary').onclick=()=>{check.close();reviewLogins('end',sid)}
 });
@@ -2386,6 +2389,23 @@ function clearChats(){stopSharing();sending.clear();resetStories();resetPersonal
 let initialSession=true,liveReady=false;
 window.addEventListener('online',()=>{if(unlocked){loadStories();refresh();refreshRooms();refreshOfficialPosts()}else if(hasSessionHint()&&!busy&&$('#gate-content [data-nex=retry-session]'))currentSession().then(syncSession).catch(()=>{})});
 setInterval(()=>{if(!liveReady&&unlocked&&!document.hidden){refresh();refreshRooms();if(root.classList.contains('saved-mode'))personal?.changed()}},4500);
+function waitLogin(g){
+ modal('Подтвердите новый вход','<p class="gate-copy">На доверенном устройстве откройте служебный чат NEX или «Настройки → Устройства» и нажмите «Разрешить».</p><button class="form-primary" data-nex="retry-session">Проверить</button><button class="form-alt" id="nx-recover-access">Нет доступа к устройству</button>'+alt('logout','Отменить вход'));
+ const recover=$('#nx-recover-access');
+ recover.onclick=async()=>{
+  const backup=prompt('Введите резервный ключ подтверждения устройств. Это отключит подтверждение новых входов.');
+  if(!backup||g!==generation)return;
+  const r=await sb.rpc('nex_access',{action:'recover',backup:backup.trim()});
+  if(r.error)return hint('Ключ не принят');if(g===generation)syncSession(await currentSession())
+ };
+ const check=async()=>{
+  if(g!==generation||!recover.isConnected)return;
+  const r=await sb.rpc('nex_access',{action:'status'});
+  if(g!==generation||!recover.isConnected)return;
+  if(r.data?.waiting===false||r.error?.message==='inactive session')return syncSession(await currentSession());
+  setTimeout(check,4500)
+ };setTimeout(check,3500)
+}
 async function syncSession(session){
  const initial=initialSession;initialSession=false;
  if(initial&&!session?.user&&!user&&$('#gate-content form,#qr-wait,.welcome-pal'))return;
@@ -2410,6 +2430,11 @@ async function syncSession(session){
     const totp=factors.data.totp.filter(f=>f.status==='verified');
     if(!totp.length)throw Error('missing factor');
     mfaPrompt(totp);return;
+  }
+  if(!r.data&&!r.error){
+   const gate=await sb.rpc('nex_access',{action:'status'});if(g!==generation)return;
+   if(gate.data?.waiting){waitLogin(g);return}
+   if(gate.error?.message==='inactive session'){await sb.auth.signOut({scope:'local'});return syncSession(null)}
   }
   if(recovering){profile=r.data;passwordForm();return;}
   if(threadPrefs.error)throw threadPrefs.error;

@@ -458,6 +458,7 @@ async function negotiate(s,e,l){
   const incoming=new MediaStream();
   pc.ontrack=({track,streams})=>{
    if(e.via||e.dead)return;
+   if(track.kind==='video'&&!s.video)return;
    const stream=incoming;
    if(!stream.getTrackById(track.id))stream.addTrack(track);
    if(e.player.srcObject!==stream)e.player.srcObject=stream;
@@ -486,7 +487,7 @@ async function negotiate(s,e,l){
   };
   pc.onconnectionstatechange=pc.oniceconnectionstatechange=change;
   for(const t of s.stream.getTracks())pc.addTrack(t,s.stream);
-  if(!s.video)pc.addTransceiver('video',{direction:'sendrecv',streams:[s.stream]});
+  if(!s.video)pc.addTransceiver?.('video',{direction:'sendrecv',streams:[s.stream]});
   if(uid===l.a){
    await pc.setLocalDescription(await pc.createOffer());
    await signal(s,e,'offer',{sdp:pc.localDescription.sdp})
@@ -569,6 +570,10 @@ async function join(s){
      if(!tx)throw Error();await tx.sender.replaceTrack(track)
     }
     if(s!==active){stop(fresh);return}
+    for(const e of s.edges.values())if(!e.via){
+     const remote=e.pc.getReceivers().find(r=>r.track.kind==='video')?.track;
+     if(remote&&e.player.srcObject){e.player.srcObject.addTrack(remote);e.player.srcObject=new MediaStream(e.player.srcObject.getTracks());play(s,e)}
+    }
     media.addTrack(track);s.video=true;s.source?.then(x=>x.resetCamera());
     const v=s.$('.near');v.srcObject=media;v.hidden=false;v.play().catch(()=>{});
     controls(s);preferOutput(s)

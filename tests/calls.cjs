@@ -49,6 +49,12 @@ const path=require('path');
    p.on('console',m=>{if(m.text().startsWith('StatusQA'))console.log(id,m.text().slice(0,155))});
    await p.addInitScript(()=>new MutationObserver(entries=>{for(const r of entries)if(r.target.matches?.('.call-line small,#float-hint'))console.log('StatusQA',r.target.textContent)}).observe(document,{subtree:true,childList:true}))
   }
+  await p.exposeFunction('consentQA',async x=>{
+   if(x.action==='stop')room.consent=false;
+   if(['video','record'].includes(x.action))room.consent={request:'sample',participants:room.people.map(v=>v.id),approvals:[id],mode:x.action,host:id,expires:new Date(Date.now()+60000).toISOString()};
+   if(x.action==='yes'&&room.consent&&!room.consent.approvals.includes(id))room.consent.approvals.push(id);
+   return room.consent||false
+  });
   await p.exposeFunction('exchange',req=>({data:rpc(id,req)}));
   await p.exposeFunction('broadcast',async(topic,msg)=>{
    for(const [name,target] of Object.entries(sessions))if(name!==id)await target.evaluate(({topic,msg})=>window.events?.[topic]?.(msg),{topic,msg}).catch(()=>{});
@@ -80,7 +86,7 @@ const path=require('path');
     calls.start(client,fixture.me.user.id,async()=>people[0]);window.target=fixture.other
    }else{
     const client={rpc:async(op,p)=>{
-     if(op==='nex_services')return {data:false};
+     if(op==='nex_services')return {data:await window.consentQA(p.x)};
      const response=await exchange(p);
      if(window.lost===p.op){window.lost=null;window.recoveries++;return {error:{message:'Failed to fetch',code:''}}}
      return response
@@ -228,6 +234,27 @@ const path=require('path');
    await d.click('.end-call');await Promise.all([a,other,c].map(p=>stats(p,2,video,via)));
    console.log('Four participants and three incoming streams per person passed',via);
    await c.click('.end-call');await Promise.all([a,other].map(p=>stats(p,1,video,via)));console.log('Third participant joins, plays and leaves, call remains live',via)
+  }
+  if(!live&&!video&&!via){
+   for(const p of [a,other])await p.evaluate(()=>window.confirm=()=>true);
+   await a.click('[data-options]');await a.click('button:has-text("Предложить видео")');
+   await other.waitForSelector('[data-accept]',{timeout:6000});
+   assert.equal(await a.locator('.near').evaluate(v=>v.srcObject?.getVideoTracks().length||0),0);
+   await other.click('[data-accept]');
+   await Promise.all([a,other].map(p=>stats(p,1,true,false)));
+   console.log('Audio upgraded to two-way video only after both confirm');
+  }
+  if(!live&&video&&!via){
+   for(const p of [a,other])await p.evaluate(()=>window.confirm=()=>true);
+   await a.click('[data-options]');await a.click('button:has-text("Запросить запись")');
+   await other.waitForSelector('[data-accept]',{timeout:6000});
+   assert.equal(await a.locator('.nx-rec').count(),0);
+   await other.click('[data-accept]');await a.waitForSelector('.nx-rec',{timeout:5000});
+   await a.waitForTimeout(1200);
+   const download=a.waitForEvent('download',{timeout:10000});
+   await other.click('[data-stop]');const file=await download;
+   assert((await file.suggestedFilename()).startsWith('NEX-'));
+   console.log('Consent requested before recording, remote stop and local download passed')
   }
   await a.click('.end-call');await other.waitForSelector('.in-call',{state:'detached',timeout:live?24500:6500});console.log('Two-way media passed, video',video,'via relay',via)
  }

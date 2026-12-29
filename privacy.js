@@ -120,6 +120,26 @@ export async function security17(sessions,sb){
  s.value=idleTime()/60000;s.onchange=()=>{localStorage.setItem('nex.idle17',s.value);if(+s.value&&!read())lockSettings()};
  input.checked=localStorage.getItem('nex.cover17')==='1';input.onchange=()=>localStorage.setItem('nex.cover17',input.checked?'1':'0');
  const history=JSON.parse(localStorage.getItem('nex.failed17')||'[]');d.querySelector('section').textContent=history.map(t=>new Date(t).toLocaleString('ru-RU')).join('\n')||'Попыток не зафиксировано';
+ const access=await sb.rpc('nex_access',{action:'status'});
+ if(!access.error&&d.open){
+  const b=document.createElement('button');b.className='form-alt';b.textContent=access.data?.enabled?'Отключить подтверждение входов':'Подтверждать вход с другого устройства';
+  d.querySelector('.nx-fields p').after(b);
+  b.onclick=async()=>{
+   if(access.data?.enabled){
+    if(!confirm('Снять требование подтверждать вход с другого устройства?'))return;
+    const r=await sb.rpc('nex_access',{action:'disable'});if(r.error)return hint('Не удалось изменить настройку');d.close();hint('Подтверждение выключено');return
+   }
+   const code=crypto.randomUUID();
+   const gate=popup('Подтверждение входа','<div class="nx-fields"><p>Только это устройство сохранит доступ сразу. Другие сеансы придётся одобрить в разделе «Устройства». Сохраните резервный ключ вне NEX. Без ключа и доверенного устройства можно потерять доступ к чатам.</p><code style="overflow-wrap:anywhere">'+code+'</code><button class="form-alt">Скопировать ключ</button><label><input type="checkbox"> Я сохранил ключ</label><button class="form-primary" disabled>Включить подтверждение</button></div>');
+   const ok=gate.querySelector('.form-primary');gate.querySelector('input').onchange=e=>ok.disabled=!e.target.checked;
+   gate.querySelector('.form-alt').onclick=()=>navigator.clipboard.writeText(code).then(()=>hint('Ключ скопирован')).catch(()=>hint('Скопируйте ключ вручную'));
+   ok.onclick=async()=>{
+    ok.disabled=true;const r=await sb.rpc('nex_access',{action:'enable',backup:code});
+    if(r.error){hint('Не удалось включить подтверждение');ok.disabled=false;return}
+    gate.close();d.close();hint('Подтверждение включено')
+   }
+  }
+ }
  const factors=await sb.auth.mfa.listFactors().catch(()=>null);
  d.querySelector('#nx-report').textContent=[read()?'Код приложения активен.':'Включите код приложения.',factors?.data?.totp?.length?'2FA подключена.':'Проверьте 2FA в настройках пароля.',sessions.some(x=>!x.here&&!x.confirmed)?'Проверьте новые входы в разделе устройств.':'Периодически проверяйте список устройств.'].join(' ')
 }

@@ -648,6 +648,7 @@ function chatAvatar(c,original){
 function repaintPersonal(){
  if(!personal||!unlocked)return;
  if(peer||activeRoom){
+  if(activeRoom&&dialog.open&&$('.room-hero'))refreshRoomPicture(activeRoom);
   const el=$('#peer-avatar'),html=personal.photo(thread())||(peer?avatarInner(peer):roomPic(activeRoom));
   if(el.innerHTML!==html)el.innerHTML=html
  }
@@ -1099,7 +1100,7 @@ async function upload(file,media,c,opt={}){
   const result=await transmit(c,msg,opt);
   if(result.error){if(result.error.code)await bucket.remove([path]);throw result.error}
   if(current(c)){
-   if(!opt.due&&!files.has(path)){
+   if(!opt.due&&media!=='file'&&!files.has(path)){
     const url=URL.createObjectURL(file);files.set(path,{url,task:Promise.resolve(url)})
    }
    setReply(null);status.textContent='';if(!opt.due)loadThread('latest')
@@ -1931,10 +1932,13 @@ function threadOptions(c,x,y){
  const name=self?'Избранное':c.k==='room'?rooms.find(r=>r.id===c.t)?.title:chats.find(r=>r.person.id===c.t)?.person.display_name;
  putMenu('<div class="menu-name">'+esc(name)+'</div>'+[
  ['camera','Фото и фон чата'],['folder','Папки с чатами'],['flag',p.flagged?'Снять отметку':'Пометить как новое'],['pin',p.pinned?'Открепить':'Закрепить'],
- ...(!self?[['mute',p.muted?'Включить уведомления':'Выключить уведомления'],['edit',c.k==='room'?'Автоудаление':'Контакт и звонки']]:[]),['delete','Удалить у меня']].map(menuItem).join(''),x,y);
+ ...(!self?[['mute',p.muted?'Включить уведомления':'Выключить уведомления'],['edit',c.k==='room'?'Автоудаление':'Настройки чата']]:[]),['delete','Удалить у меня']].map(menuItem).join(''),x,y);
 }
 function channelGesture(container){
  let timer,origin,suppressUntil=0;
+ // Only swallow the click synthesized by the *same* long press.
+ container.addEventListener('pointerdown',()=>{suppressUntil=0},true);
+ document.addEventListener('keydown',e=>{if(e.key==='Escape')suppressUntil=0});
  const open=(row,e)=>{clearTimeout(timer);suppressUntil=Date.now()+650;threadOptions({k:row.dataset.nex==='peer'?'dm':row.dataset.nex,t:row.dataset.id},e.clientX,e.clientY)};
  container.addEventListener('contextmenu',e=>{const row=e.target.closest('.real-chat');if(row){e.preventDefault();open(row,e)}});
  container.addEventListener('pointerdown',e=>{const row=e.target.closest('.real-chat');if(!row||e.pointerType==='mouse')return;
@@ -2178,6 +2182,20 @@ function openRoom(r){leaveThread();closeStickers();
  if(matchMedia('(max-width:700px)').matches&&location.hash!=='#dm')history.pushState({screen:'dm'},'','#dm');renderChats();statusLine();roomMessages();readQueue();
 }
 
+function refreshRoomPicture(r){
+ const hero=$('.room-hero');if(!hero)return;
+ const html=personal?.photo({k:'room',t:r.id})||(safeAvatar(r)?roomPic(r):'');
+ const current=hero.querySelector(':scope>img,:scope>.person-avatar');
+ if(!current||current.dataset.snapshot===html)return;
+ const tmp=document.createElement('template');tmp.innerHTML=html||roomAvatar(r);
+ const next=tmp.content.firstElementChild;
+ next.dataset.snapshot=html;current.replaceWith(next);hero.onclick=null;
+ if(html){
+  next.alt='Открыть фото';next.tabIndex=0;next.setAttribute('role','button');
+  hero.onclick=e=>{if(!e.target.closest('.room-tools'))lightbox([next.src])};
+  next.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();next.click()}}
+ }
+}
 async function roomInfo(){
  const r=activeRoom,c=thread();if(!r)return;
  pickedMembers.clear();
@@ -2229,12 +2247,7 @@ async function roomInfo(){
    pickedMembers.clear();modal('Добавить участников','<form id="nex-room-invite">'+memberPicker(ids)+submit('Добавить')+'</form><button class="form-alt" data-nex="peer-info">Назад</button>')
   };
   $('#room-ttl').onclick=()=>controlsFor(c,r.title);
-  if(picture){
-   const hero=$('.room-hero'),img=hero.querySelector('img');
-   img.alt='Открыть фото';img.tabIndex=0;img.setAttribute('role','button');
-   hero.addEventListener('click',e=>{if(!e.target.closest('.room-tools'))lightbox([img.src])});
-   img.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();img.click()}}
-  }
+  refreshRoomPicture(r);
   for(const button of dialog.querySelectorAll('[data-room-act],[data-admin],[data-kick]'))button.onclick=async()=>{
    if(!current(c))return;
    const {roomAct:action,admin,kick}=button.dataset,id=admin||kick||user.id;

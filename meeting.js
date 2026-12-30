@@ -1,4 +1,4 @@
-import {videoFX} from './effects.js?v=170';
+import {videoFX} from './effects.js?v=180';
 function recorder(s,stop){
  const ctx=s.ctx,dest=ctx.createMediaStreamDestination(),nodes=[],streams=new Set([s.stream]);
  for(const e of s.edges.values())streams.add(e.player.srcObject);

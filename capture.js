@@ -1,5 +1,5 @@
-import {cameraTools} from './effects.js?v=170';
-import {attachMenu} from './pulse.js?v=170';
+import {cameraTools} from './effects.js?v=180';
+import {attachMenu} from './pulse.js?v=180';
 // Every permission starts with a deliberate tap. The native picker hands over selected files only.
 const paths={
  image:'M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2M3 16l5-5 5 5 3-3 5 5M17 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0',

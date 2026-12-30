@@ -1,0 +1,56 @@
+/* Account services share the standard dialog, colour and type settings. */
+.pulse-dialog.ws-panel{width:min(492px,calc(100% - 20px));padding:0 18px 18px;scroll-padding-block:78px 12px}
+.ws-panel>header{position:sticky;top:0;z-index:1;background:var(--panel);padding:16px 0 12px;margin:0}
+.ws-panel :is(h3,h4,p){margin:0}
+.ws-panel h3{font-size:23px;line-height:1.16;letter-spacing:-.4px}
+.ws-panel h4{font-size:16px;margin-inline-end:auto}
+.ws-content,.ws-stack,.ws-command,.ws-sharing,.ws-hero,.ws-result{display:flex;flex-direction:column;gap:12px;min-width:0;overflow-wrap:anywhere}
+.ws-content{gap:15px}
+.ws-note,.ws-error,.ws-result p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.46}
+.ws-note,.ws-label{font-size:14px;color:color-mix(in srgb,var(--text) 29%,var(--muted))}
+.ws-btn{display:inline-flex;justify-content:center;align-items:center;font-size:14px;font-weight:600;line-height:1.25;min-height:42px;min-width:38px;max-width:100%;padding:10px 13px;border-radius:14px;background:var(--surface);color:var(--accent);white-space:normal;overflow-wrap:anywhere;transition:background .16s ease,opacity .16s ease}
+.ws-btn:disabled{opacity:.55;cursor:progress}
+.ws-btn:is(.primary,[aria-pressed=true]){color:white;background:var(--accent-solid,#6554d8)}
+.ws-btn.danger{color:#c12a41;background:color-mix(in srgb,#ea3657 10%,var(--panel))}
+.dark .ws-btn.danger,.dark .ws-error{color:#ff8798}
+.ws-btn.plain{background:transparent;padding-inline:0;align-self:start;min-height:36px}
+.ws-btn.chip{background:var(--accent-soft);flex-grow:0;border-radius:24px;padding-inline:16px}
+.ws-row,.ws-compose,.ws-entry,.ws-tools{display:flex;flex-wrap:wrap;align-items:center;gap:7px;min-width:0}
+.ws-row>.ws-btn{flex:1 1 auto}
+.ws-row>.ws-btn.chip,.ws-row>h4+.ws-btn,.ws-row>.ws-btn[aria-label="Обновить"]{flex:0 1 auto}
+.ws-entry,.ws-hero,.ws-command,.ws-result{padding:14px;border:1px solid var(--line);border-radius:19px}
+.ws-entry{justify-content:space-between}
+.ws-entry.taken{background:color-mix(in srgb,#10ac88 7%,var(--panel));border-color:color-mix(in srgb,#10ac88 30%,var(--line))}
+.ws-copy{display:grid;min-width:0;gap:3px;flex:1 1 152px}
+.ws-copy small{color:var(--accent);font-weight:600}
+.ws-tools{margin-inline-start:auto;justify-content:end}
+.ws-tools .ws-btn{padding:8px 10px;min-height:40px}
+.ws-hero{gap:8px;padding:18px;border-color:transparent;background:radial-gradient(ellipse at 96% 0%,#21cba82e,transparent 65%),var(--accent-soft)}
+.ws-hero.bot{background:radial-gradient(ellipse at 94% 0%,#9771ff3d,transparent 63%),var(--accent-soft)}
+.ws-hero small{font-weight:700;letter-spacing:.06em;color:var(--accent);font-size:12px}
+.ws-hero .ws-note{color:var(--text)}
+.ws-hero .ws-row{margin-top:5px}
+.ws-hero .ws-btn{background:var(--panel)}
+.ws-label{display:flex;flex-direction:column;gap:6px;min-width:0}
+.ws-label>input,.ws-label>textarea,.ws-select,.ws-panel input[type=datetime-local]{display:block;background:var(--surface);width:100%;min-width:0;max-width:100%;font:inherit;font-size:16px;line-height:1.36;min-height:46px;color:var(--text);border:1px solid var(--line);border-radius:14px;padding:11px 12px;resize:vertical}
+.ws-label :focus,.ws-select:focus{outline:2px solid var(--accent);outline-offset:1px}
+.ws-compose{align-items:flex-end}
+.ws-compose .ws-label{flex:1 1 142px}
+.ws-compose .ws-btn{min-height:46px}
+.ws-result{gap:5px;background:var(--surface)}
+.ws-result small{color:var(--accent);font-weight:600}
+.ws-error{color:#bc213c;font-size:14px;margin-top:12px}
+.ws-error:empty,.ws-result:empty{display:none}
+@media (hover:hover){.ws-btn:enabled:hover{filter:brightness(.94)}}
+@media (max-width:480px){
+ .pulse-dialog.ws-panel{padding-inline:13px;border-radius:24px;max-height:88dvh}
+ .ws-panel>header{padding-top:12px}
+ .ws-entry{padding:11px}
+ .ws-btn{padding-inline:10px}
+ .ws-content{gap:12px}
+ .ws-label input[type=datetime-local]{appearance:none}
+}
+@media(prefers-reduced-motion:reduce){.ws-btn{transition:none}}
+/* Avoid overlaying the underlying chat text on dates and bot responses in glass mode. */
+:root[data-glass=true] body dialog.pulse-dialog.ws-panel{background-color:var(--panel)!important;backdrop-filter:none;-webkit-backdrop-filter:none}
+.ws-code{display:block;width:min(226px,100%);height:auto;align-self:center;border:8px solid white;border-radius:20px}

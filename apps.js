@@ -49,28 +49,74 @@ function drive({sb,user,plus},kind,name){
  refresh().catch(fail);const timer=connect&&setInterval(()=>refresh().catch(()=>{}),3000);
  d.addEventListener('close',()=>{clearInterval(timer);player?.pause();if(url)URL.revokeObjectURL(url)})
 }
-export async function watchTogether({m,c,plus,src,current}){
- const d=popup('NEX Together','<div class="nx-fields"><video playsinline controls style="width:100%;max-height:54dvh"></video><p>Оба откройте «Смотреть вместе» у этого видео. Управление общее.</p><div class="nx-toolbar"></div></div>');
- const v=d.querySelector('video'),bar=d.querySelector('.nx-toolbar');
- let last='',busy=false;
- const sync=async(set=false)=>{
-  if(!current(c)||!d.open){d.close();return}
-  if(busy)return;busy=true;
+// Coalesce gestures made during a request. A delayed poll must never undo a
+// more recent local pause or seek, and applying remote changes must not echo.
+export function syncPlayer(v,readOrWrite,active,report){
+ let last='',busy=false,dirty=false,stopped=false,remotePlayback=null,remoteSeek=null,retryAfter=0;
+ const valid=()=>!stopped&&active();
+ async function run(write=false){
+  if(!valid())return;
+  if(write)dirty=true;
+  if(busy||!v.readyState||v.seeking)return;
+  busy=true;
   try{
-   const a=await plus('watch',{id:m.id,action:set?'set':'get',playing:!v.paused,pos:v.currentTime});
-   if(!a?.stamp||!d.open)return;
-   const pos=Math.min(v.duration||Infinity,+a.position_s+(a.playing?Number(a.elapsed):0));
-   if(last!==a.stamp||Math.abs(pos-v.currentTime)>1.6)v.currentTime=pos;
-   last=a.stamp;if(a.playing&&v.paused&&pos<v.duration)await v.play().catch(()=>{});else if(!a.playing)v.pause()
-  }finally{busy=false}
- };
- try{v.src=await src()}catch{d.close();fail();return}
- button(bar,'Воспроизвести обоим',async()=>{await v.play();await sync(true)});
- button(bar,'Пауза обоим',()=>{v.pause();return sync(true)});
- button(bar,'Синхронизировать здесь',()=>sync(true));
- const timer=setInterval(()=>sync().catch(()=>{}),1250);
- d.addEventListener('close',()=>{clearInterval(timer);v.pause();v.removeAttribute('src')})
+   do{
+    const send=dirty;dirty=false;
+    const start=performance.now();
+    const a=await readOrWrite(send?'set':'get',!v.paused&&!v.ended,v.currentTime);
+    if(!valid())return;
+    if(dirty||v.seeking)continue;
+    if(!a?.stamp){report('Нажмите воспроизведение, чтобы начать.');continue}
+    const changed=a.stamp!==last;last=a.stamp;
+    const elapsed=Number(a.elapsed)||0;
+    const pos=Math.min(v.duration||Infinity,Number(a.position_s)+(a.playing?elapsed+Math.min(.6,(performance.now()-start)/2000):0));
+    const playing=a.playing&&pos<v.duration;
+    if(!send&&Number.isFinite(pos)&&Math.abs(v.currentTime-pos)>(changed ? .22 : 1.6)){
+     remoteSeek=pos;v.currentTime=pos
+    }
+    if(playing&&v.paused){
+     if(!changed&&performance.now()<retryAfter)continue;
+     remotePlayback='play';
+     try{await v.play();retryAfter=0}
+     catch{remotePlayback=null;retryAfter=performance.now()+8000;report('Нажмите воспроизведение для подключения.');continue}
+    }else if(!playing&&!v.paused){
+     remotePlayback='pause';v.pause()
+    }
+    if(valid()&&!dirty)report(playing?'Смотрим вместе':'На паузе')
+   }while(dirty&&valid()&&!v.seeking)
+  }catch{if(valid())report('Связь прервалась. Проверьте соединение и повторите действие.')}
+  finally{busy=false;if(dirty&&!v.seeking&&v.readyState&&valid())run()}
+ }
+ function gesture(e){
+  if(e.type==='seeked'){
+   const applied=remoteSeek!==null&&Math.abs(v.currentTime-remoteSeek)<.55;
+   remoteSeek=null;
+   if(applied){if(dirty)run();return}
+  }else if(e.type===remotePlayback){remotePlayback=null;return}
+  else if(e.type==='pause'&&(v.ended||v.seeking||document.hidden))return;
+  remotePlayback=null;run(true)
+ }
+ const events=['play','pause','seeked'];
+ for(const ev of events)v.addEventListener(ev,gesture);
+ return {pull:()=>run(),publish:()=>run(true),stop(){stopped=true;for(const ev of events)v.removeEventListener(ev,gesture)}}
 }
+export async function watchTogether({m,c,plus,src,current}){
+ const d=popup('NEX Together','<div class="nx-fields"><video playsinline controls style="width:100%;max-height:54dvh"></video><strong role="status">Загрузка видео…</strong><p>Оба откройте «Смотреть вместе» у этого видео. Пауза и перемотка действуют для обоих.</p><div class="nx-toolbar"></div></div>');
+ const v=d.querySelector('video'),bar=d.querySelector('.nx-toolbar'),status=d.querySelector('strong[role=status]');
+ const valid=()=>d.open&&current(c)&&!document.documentElement.dataset.locked;
+ const sync=syncPlayer(v,(action,playing,pos)=>plus('watch',{id:m.id,action,playing,pos}),valid,msg=>status.textContent=msg);
+ const timer=setInterval(()=>{if(!valid())d.close();else if(!document.hidden)sync.pull()},1250);
+ const close=()=>d.close();
+ window.addEventListener('nex:locked',close);
+ d.addEventListener('close',()=>{clearInterval(timer);window.removeEventListener('nex:locked',close);sync.stop();v.pause();v.removeAttribute('src');v.load()});
+ v.onloadedmetadata=sync.pull;
+ v.onerror=()=>{status.textContent='Не удалось открыть видео.'};
+ try{const source=await src();if(!valid()){d.close();return}v.src=source}catch{d.close();fail();return}
+ button(bar,'Воспроизвести обоим',()=>v.paused?v.play():sync.publish());
+ button(bar,'Пауза обоим',()=>v.paused?sync.publish():v.pause());
+ button(bar,'Синхронизировать здесь',sync.publish)
+}
+
 
 const el=(tag,parent,text='')=>{const x=document.createElement(tag);x.textContent=text;parent.append(x);return x};
 function field(box,label,placeholder,type='text'){

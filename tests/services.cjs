@@ -18,7 +18,7 @@ module.exports=async function services(browser,webkit){
   if(!c)throw Error('unavailable');
   if(op==='ask')return {reply:c.commands.find(a=>a.command===x.command.toLowerCase())?.reply};
   if(op==='book')c.slots.find(s=>s.id===x.slot).name='Дима';
-  return {...c,username:'andrey',own:owner,commands:c.commands?.map(a=>a.command),slots:c.slots.map(s=>({...s,mine:!!s.name}))}
+  return {...c,username:'andrey',own:owner,commands:c.commands?.map(a=>a.command),slots:c.slots.map(({id,begins,service,name})=>({id,begins,service,mine:!!name}))}
  }
  async function start(owner){
   const page=await browser.newPage({viewport:owner?{width:1280,height:840}:{width:375,height:812},isMobile:!owner,hasTouch:!owner,serviceWorkers:'block',timezoneId:owner?'Europe/Moscow':'Asia/Yekaterinburg',colorScheme:owner?'light':'dark'});
@@ -67,12 +67,15 @@ module.exports=async function services(browser,webkit){
   await top(a).getByLabel('Количество окон').fill('3');
   await click(a,'Добавить');await click(a,'Открыть');await click(a,'Создать ссылку');
   await button(a,'В чат').waitFor();
+  await click(a,'QR');await a.waitForFunction(()=>document.querySelector('.ws-code')?.naturalWidth>0);await close(a);
   await b.goto(link);await button(b,'Записаться').waitFor();
   assert.equal(await b.evaluate(()=>location.search),'');
   assert.match(await top(b).innerText(),/14:00/);
   await click(b,'Записаться');await click(b,'Подтвердить');
   await top(b).getByText('Вы записаны').waitFor();await shot(b,'book');
   await top(a).getByRole('button',{name:'Обновить'}).click();await top(a).getByText('Занято · 1').waitFor();
+  await b.reload();await top(b).getByText('Вы записаны').waitFor({state:'hidden'});
+  await b.goto(link);await top(b).getByText('Вы записаны').waitFor();
   await click(b,'Отменить');await click(b,'Отменить запись');
   await top(b).getByText('Вы записаны').waitFor({state:'hidden'});
   await top(a).getByRole('button',{name:'Обновить'}).click();await top(a).getByText('Занято · 0').waitFor();

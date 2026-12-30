@@ -127,6 +127,7 @@ window.showCard=()=>{threadData.push({id:'m6',sender_id:'me',body:profileLink(pa
 (async()=>{
  const testWebKit=process.env.NEX_ENGINE==='webkit';
  const b=testWebKit?await webkit.launch():await chromium.launch({...(process.env.LOCAL?{executablePath:'/tmp/chromium'}:{channel:'chrome'}),headless:true,args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
+ await require('./together.cjs')();
  await require('./services.cjs')(b,testWebKit);
  await require('./personal.cjs')(b,testWebKit);
  const page=await b.newPage({...(testWebKit?devices['iPhone 13']:{}),viewport:{width:414,height:810},hasTouch:true,colorScheme:'dark',deviceScaleFactor:1.6,reducedMotion:'reduce',serviceWorkers:'block',timezoneId:'Europe/Moscow'});

@@ -74,6 +74,14 @@ function confirmAction(title,text,label,fn,red=false){
 function actionsForLink(ctx,area,card){
  const url=serviceUrl(card.share_code),bar=row(area);
  act(bar,'Открыть',()=>openService(ctx,card.share_code));
+ act(bar,'QR',async()=>{
+  const {qrImage}=await import('./extras.js?v=180');
+  const src=await qrImage(url);
+  if(!area.closest('dialog[open]')||ctx.valid&&!ctx.valid())return;
+  const {body}=dialog('QR-код для доступа');add(body,'h3','',card.title);
+  const image=add(body,'img','ws-code');image.alt='QR-код для открытия в NEX';image.src=src;
+  note(body,'Покажите код человеку рядом. Сканирование откроет карточку в NEX. Если закрыть доступ, код тоже перестанет работать.')
+ });
  act(bar,'Ссылка',async b=>{try{await navigator.clipboard.writeText(url);b.textContent='Скопировано'}catch{const f=field(area,'Скопируйте ссылку',url);f.readOnly=true;f.select()}});
  act(bar,'В чат',()=>{
   const {d,body}=dialog('Поделиться в NEX');
@@ -89,6 +97,18 @@ function oldData(ctx,key){
 }
 function entry(parent,title,text){
  const box=section(parent,'ws-entry'),left=section(box,'ws-copy');add(left,'strong','',title);if(text)note(left,text);return box
+}
+function slotDays(host,slots,render,selected){
+ const date=s=>new Date(s.begins).toLocaleDateString('ru-RU',{year:'numeric',month:'long',day:'numeric',weekday:'short'});
+ if(slots.length<7){render(slots);return}
+ const days=new Set(slots.map(date));
+ if(days.size<2){render(slots);return}
+ const select=add(host,'select','ws-select');select.ariaLabel='Дата записи';
+ add(select,'option','','Все даты').value='';
+ for(const day of days)add(select,'option','',day);
+ select.value=days.has(selected)?selected:'';
+ select.onchange=()=>render(select.value?slots.filter(s=>date(s)===select.value):slots,select.value);
+ select.onchange()
 }
 function timeRow(list,s){
  const box=entry(list,s.service,formatDate(s.begins));
@@ -176,7 +196,7 @@ function business(ctx){
   const choices=row(main),out=section(main,'ws-stack');
   function filterTimes(k){
    filter=k;out.replaceChildren();for(const b of choices.children)b.setAttribute('aria-pressed',String(b.value===k));
-   const slots=k==='past'?card.slots.filter(s=>!upcoming.includes(s)).reverse():k==='busy'?upcoming.filter(s=>s.name):upcoming;
+   const slots=k==='past'?card.slots.filter(s=>Date.parse(s.begins)<=Date.now()).reverse():k==='busy'?upcoming.filter(s=>s.name):upcoming;
    if(!slots.length)note(out,'Здесь пока нет записей.');
    for(const s of slots){
     const t=timeRow(out,s);t.classList.toggle('taken',!!s.name);
@@ -305,7 +325,7 @@ function bots(ctx){
 export function manage(ctx,key){return key==='business'?business(ctx):bots(ctx)}
 export function openService(ctx,code){
  if(!codeFormat.test(code)||ctx.valid&&!ctx.valid())return;
- const {d,body}=dialog('Сервис NEX'),rpc=call(ctx);let seq=0;
+ const {d,body}=dialog('Сервис NEX'),rpc=call(ctx);let seq=0,selectedDay='';
  function paint(card){
   if(!d.open)return;
   seq++;body.replaceChildren();
@@ -320,8 +340,13 @@ export function openService(ctx,code){
   const header=row(body);add(header,'h4','','Расписание');act(header,'Обновить',load);
   note(body,'Время на вашем устройстве · '+zone());
   if(!card.slots.length)note(body,'Свободного времени пока нет.');
-  for(const s of card.slots){
-   const t=timeRow(body,s);
+  const picker=section(body),list=section(body,'ws-stack');
+  slotDays(picker,card.slots,(values,day='')=>{
+   selectedDay=day;
+   picker.hidden=!picker.childElementCount;
+   list.replaceChildren();
+   for(const s of values){
+   const t=timeRow(list,s);
    if(s.mine){
     t.classList.add('taken');add(t.firstChild,'small','','Вы записаны');
     act(t,'Отменить',()=>cancelBooking(rpc,s,load),'danger')
@@ -330,7 +355,8 @@ export function openService(ctx,code){
      paint(await rpc('book',{code,slot:s.id}))
     }),'primary')
    }
-  }
+   }
+  },selectedDay)
  }
  async function load(){
   const run=++seq;body.replaceChildren();note(body,'Загрузка…');

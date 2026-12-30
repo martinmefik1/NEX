@@ -64,17 +64,26 @@ module.exports=async function services(browser,webkit){
   await top(a).getByLabel('Услуга и цена').fill('Диагностика');
   const next=new Date(Date.now()+7*86400000).toISOString().slice(0,10)+'T12:00';
   await top(a).locator('[type=datetime-local]').fill(next);
-  await top(a).getByLabel('Количество окон').fill('3');
+  await top(a).getByLabel('Количество окон').fill('8');
+  await top(a).getByLabel('Интервал, минут').fill('240');
   await click(a,'Добавить');await click(a,'Открыть');await click(a,'Создать ссылку');
   await button(a,'В чат').waitFor();
   await click(a,'QR');await a.waitForFunction(()=>document.querySelector('.ws-code')?.naturalWidth>0);await close(a);
   await b.goto(link);await button(b,'Записаться').waitFor();
   assert.equal(await b.evaluate(()=>location.search),'');
   assert.match(await top(b).innerText(),/14:00/);
+  await top(b).locator('.ws-select').selectOption({index:1});
+  assert.equal(await top(b).locator('.ws-entry').count(),3);
   await click(b,'Записаться');await click(b,'Подтвердить');
   await top(b).getByText('Вы записаны').waitFor();await shot(b,'book');
+  assert.equal(await top(b).locator('.ws-entry').count(),3);
+  await top(b).locator('.ws-select').selectOption({index:2});
+  assert.equal(await top(b).locator('.ws-entry').count(),5);
   await top(a).getByRole('button',{name:'Обновить'}).click();await top(a).getByText('Занято · 1').waitFor();
-  await b.reload();await top(b).getByText('Вы записаны').waitFor({state:'hidden'});
+  await b.reload();await b.waitForSelector('.real-chat');
+  await b.click('.mobile-nav [data-action=settings]');await b.click('#settings-panel [data-nex=services17]');
+  await b.locator('.nx-app button').filter({hasText:'Business'}).click();await click(b,'Мои записи');
+  await button(b,'Отменить').waitFor();assert.match(await top(b).innerText(),/14:00/);
   await b.goto(link);await top(b).getByText('Вы записаны').waitFor();
   await click(b,'Отменить');await click(b,'Отменить запись');
   await top(b).getByText('Вы записаны').waitFor({state:'hidden'});
@@ -96,13 +105,17 @@ module.exports=async function services(browser,webkit){
   await click(b,'/цены');await top(b).getByText('Диагностика · 1 000 ₽').waitFor();await shot(b,'bot');
   await click(a,'Закрыть');await click(a,'Закрыть доступ');await button(a,'Открыть').waitFor();
   await click(b,'/адрес');await top(b).getByText(/ссылка устарела/).waitFor();
+  assert(await b.evaluate(async url=>{
+   const {serviceCode}=await import('./workspace.js?v=180');
+   return !serviceCode(url.replace('nex.invalid','other.invalid'))&&!serviceCode(url.replace('nex.invalid','nex.invalid/path'))&&!serviceCode(url+'bad')
+  },link));
   await b.goto(site+'?near='+code);await b.waitForSelector('.nx-fields input:not([readonly])');
   assert.equal(await b.locator('.nx-fields input:not([readonly])').inputValue(),code);
   assert.deepEqual(near,[]);
   await b.getByRole('button',{name:'Предложить обмен'}).click();
   await b.getByText('Ожидаем подтверждения').waitFor();
   assert.equal(near[0],'join');assert.deepEqual(errors,[]);
-  console.log('Business across two time zones, booking and cancellation, bot import, chat link, revoked reply, Nearby consent passed',webkit)
+  console.log('Business across two time zones, day filter, My bookings and cancellation, bot import, chat link, revoked reply, Nearby consent passed',webkit)
  }catch(e){
   for(const p of [a,b])console.error('Current dialog',await top(p).innerText({timeout:500}).catch(()=>p.locator('body').innerText().then(x=>x.slice(-220))));
   throw e

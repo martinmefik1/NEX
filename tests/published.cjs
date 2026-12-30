@@ -46,7 +46,7 @@ module.exports=async function checkPages(browser){
    return (await cache.match('./personal.js?v='+v))?.text()
   },release);
   assert.equal(offlinePersonal,fs.readFileSync('personal.js','utf8'),'Offline personal chats module');
-  for(const name of ['workspace.js','workspace.css','privacy.js','location.js','chat.css','messenger.js','flow.js','studio.js','effects.js','apps.js','extend.css','meeting.js']){
+  for(const name of ['app.js','calls.js','extras.js','capture.js','relay.js','speech.js','workspace.js','workspace.css','privacy.js','location.js','chat.css','messenger.js','flow.js','studio.js','effects.js','apps.js','extend.css','meeting.js']){
    const content=await page.evaluate(async ({version,name})=>{
     const cache=await caches.open('nex-shell-v'+version);
     return (await cache.match('./'+name+'?v='+version))?.text()

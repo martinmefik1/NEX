@@ -1,5 +1,5 @@
-import {popup,lightbox} from './pulse.js?v=170';
-import {hint} from './capture.js?v=170';
+import {popup,lightbox} from './pulse.js?v=180';
+import {hint} from './capture.js?v=180';
 const escape=s=>String(s??'').replace(/[<>"'&]/g,c=>'&#'+c.charCodeAt(0)+';');
 const emphasis=s=>escape(s).replace(/(^|\s)(@(?:все|all|[a-z0-9_]{3,24}))(?=\s|$|[.,!?:])/gi,'$1<strong class="nx-mention">$2</strong>');
 export function rich(s){

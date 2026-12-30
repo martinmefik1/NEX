@@ -1,20 +1,21 @@
-import {rich,scatter,authorColor,album,cutSticker,saveFile,themeEditor,themeLink} from './studio.js?v=170';
-import {hiddenChat,hiddenSettings,security17} from './privacy.js?v=170';
-import {services,watchTogether} from './apps.js?v=170';
-import {locked,lockSettings} from './privacy.js?v=170';
-import {shareLocation,refreshGeo,stopSharing} from './location.js?v=170';
-import {personalChats} from './personal.js?v=170';
-import {historyQuery,pageFrom,threadWindow} from './history.js?v=170';
-import {nexFetch,backupMode,switchRoute,prepareConnection} from './network.js?v=170';
-import {calls} from './calls.js?v=170';
-import {flow,extraPanel,rangeControl,applyFlow,audioBar,roundPlayer,addTranscript,shutdownMedia,endSpeech,renewMotion} from './flow.js?v=170';
-import {attachMenu,highlighted,keepLatest,line,lightbox,mobileViewport,popup} from './pulse.js?v=170';
-import {locale,t as ui} from './languages.js?v=170';
-import {sym,decodePhoto,selectMedia,closePicker,forgetMedia,hint,lens,deviceInfo,recorderOptions} from './capture.js?v=170';
-import {packs,poses,stickerLabel,stickerArt,renderSticker,isSticker} from './stickers.js?v=170';
-import {badge} from './identity.js?v=170';
-import {posts,replacePosts} from './news.js?v=170';
-import {notificationPrefs,saveNotificationPrefs,notice,incoming,playTone,activeSubscription,pushSupported,enablePush,disablePush,syncPushPrefs,randomHex,qrImage} from './extras.js?v=170';
+import {rich,scatter,authorColor,album,cutSticker,saveFile,themeEditor,themeLink} from './studio.js?v=180';
+import {hiddenChat,hiddenSettings,security17} from './privacy.js?v=180';
+import {openService,serviceCode} from './workspace.js?v=180';
+import {nearby,services,watchTogether} from './apps.js?v=180';
+import {locked,lockSettings} from './privacy.js?v=180';
+import {shareLocation,refreshGeo,stopSharing} from './location.js?v=180';
+import {personalChats} from './personal.js?v=180';
+import {historyQuery,pageFrom,threadWindow} from './history.js?v=180';
+import {nexFetch,backupMode,switchRoute,prepareConnection} from './network.js?v=180';
+import {calls} from './calls.js?v=180';
+import {flow,extraPanel,rangeControl,applyFlow,audioBar,roundPlayer,addTranscript,shutdownMedia,endSpeech,renewMotion} from './flow.js?v=180';
+import {attachMenu,highlighted,keepLatest,line,lightbox,mobileViewport,popup} from './pulse.js?v=180';
+import {locale,t as ui} from './languages.js?v=180';
+import {sym,decodePhoto,selectMedia,closePicker,forgetMedia,hint,lens,deviceInfo,recorderOptions} from './capture.js?v=180';
+import {packs,poses,stickerLabel,stickerArt,renderSticker,isSticker} from './stickers.js?v=180';
+import {badge} from './identity.js?v=180';
+import {posts,replacePosts} from './news.js?v=180';
+import {notificationPrefs,saveNotificationPrefs,notice,incoming,playTone,activeSubscription,pushSupported,enablePush,disablePush,syncPushPrefs,randomHex,qrImage} from './extras.js?v=180';
 
 const $=s=>document.querySelector(s), root=$('#app'), gate=$('#gate'), dialog=$('#account-dialog');
 const URL_BASE='https://gngipfezkloewlwmpqer.supabase.co', KEY='sb_publishable_1PG7y_l63ZoGZD56wIkd7g_63V-E0uJ';
@@ -417,7 +418,7 @@ async function profileQR(p){
  modal('QR-код профиля','<div class="qr-profile"><div class="shine"></div></div><button class="form-alt" data-social="return">В профиль</button>');
  const slot=$('.qr-profile');
  try{
-  const lib=await import('./vendor/qr.js?v=170');
+  const lib=await import('./vendor/qr.js?v=180');
   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
   await (lib.default||lib).toCanvas(canvas,profileLink(p),{width:1024,margin:5,errorCorrectionLevel:'H',color:{dark:'#142144',light:'#ffffff'}});
   const photo=new Image();photo.src=safeAvatar(p)||'./icons/icon.svg';
@@ -604,7 +605,7 @@ function renderFolderPanel(){
 window.addEventListener('nex:folders',renderFolderPanel);
 function editFolder(item,pick){
  const g=generation,items=new Set(item?.items||[]);if(pick)items.add(pick);
- const opts=[['saved:'+user.id,'Избранное',glyph('flag')],['nex-service','NEX · Безопасность','<img class="person-avatar" alt="" src="./icons/icon.svg?v=170">'],['nex','NEX NEWS', '<img class="person-avatar" alt="" src="./icons/news.svg?v=170">'],
+ const opts=[['saved:'+user.id,'Избранное',glyph('flag')],['nex-service','NEX · Безопасность','<img class="person-avatar" alt="" src="./icons/icon.svg?v=180">'],['nex','NEX NEWS', '<img class="person-avatar" alt="" src="./icons/news.svg?v=180">'],
  ...chats.filter(x=>!getPrefs({k:'dm',t:x.person.id}).cleared||x.last?.created_at>getPrefs({k:'dm',t:x.person.id}).cleared).map(x=>['dm:'+x.person.id,x.person.display_name,avatar(x.person)]),
  ...rooms.map(r=>['room:'+r.id,r.title,roomAvatar(r)])];
  const d=popup(item?'Изменить папку':'Новая папка','<form class="folder-edit"><input class="pulse-search" name="title" maxlength="28" required placeholder="Название папки" autocomplete="off"><div class="folder-checks">'+opts.map(([key,label,photo])=>'<label class="blur-toggle">'+photo+'<span>'+esc(label)+'</span><input type="checkbox" name="items" value="'+esc(key)+'" '+(items.has(key)?'checked':'')+'></label>').join('')+'</div><p role="alert"></p><button class="form-primary" type="submit">Сохранить</button>'+(item?'<button class="form-alt danger" type="button">Удалить папку</button>':'')+'</form>');
@@ -1575,8 +1576,33 @@ async function startQR(){
   };setTimeout(tick,450);
  }catch(e){if(run===qrRun&&$('#qr-wait')){$('#qr-wait').innerHTML=alt('qr','Повторить');error(errText(e))}}
 }
+function serviceContext(){
+ const id=user.id;
+ return {sb,user,plus,openTarget,send:sendDirect,valid:()=>user?.id===id&&unlocked&&!locked(),
+  people:()=>chats.filter(x=>!hiddenChat(id,x.person.id)).map(x=>x.person)}
+}
+function serviceLink(href){
+ const code=serviceCode(href);
+ if(code)return {code,param:'service',open:openService};
+ const near=serviceCode(href,'near');
+ return near?{code:near,param:'near',open:nearby}:null
+}
+let servicePending=serviceLink(location.href);
+document.addEventListener('click',e=>{
+ if(e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||!unlocked||locked()||issuedCodes)return;
+ const a=e.target.closest('a.nx-url');if(!a)return;
+ const link=serviceLink(a.href);if(!link)return;
+ e.preventDefault();link.open(serviceContext(),link.code)
+},true);
+window.addEventListener('nex:unlocked',()=>{if(servicePending&&recoveryChecked)showPairOrTarget()});
 async function showPairOrTarget(){
  if(!unlocked||issuedCodes)return;
+ if(servicePending){
+  if(locked())return;
+  const link=servicePending;servicePending=null;
+  const u=new URL(location.href);u.searchParams.delete(link.param);history.replaceState(history.state,'',u);
+  link.open(serviceContext(),link.code);return
+ }
  if(linkPending){await profileLinkOpen();return}
  if(pendingTarget){const target=pendingTarget;pendingTarget=null;await openTarget(target)}
 }
@@ -1606,7 +1632,7 @@ async function scanQR(){
   const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
   if(run!==scannerRun||!dialog.open){stream.getTracks().forEach(t=>t.stop());return}
   scannerStream=stream;const video=$('#scanner-video');video.srcObject=stream;await video.play();
-  const jsQR=(await import('./vendor/scan.js?v=170')).default;
+  const jsQR=(await import('./vendor/scan.js?v=180')).default;
   if(run!==scannerRun)return;
   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});let last=0;
   const tick=t=>{if(run!==scannerRun||!dialog.open)return;if(t-last>150&&video.readyState>=2&&video.videoWidth){last=t;const scale=Math.min(1,640/video.videoWidth);canvas.width=Math.floor(video.videoWidth*scale);canvas.height=Math.floor(video.videoHeight*scale);ctx.drawImage(video,0,0,canvas.width,canvas.height);const frame=ctx.getImageData(0,0,canvas.width,canvas.height);const qr=jsQR(frame.data,frame.width,frame.height,{inversionAttempts:'dontInvert'});if(qr&&parsePair(qr.data)){
@@ -1663,7 +1689,7 @@ function showRelease(){
  if(document.hidden||busy||issuedCodes||document.querySelector('dialog[open]')||thread()||root.classList.contains('saved-mode')){
   releaseTimer=setTimeout(showRelease,4000);return
  }
- const dlg=popup('Вышла новая версия NEX '+v,'<div class="release-info"><img src="./icons/news.svg?v=170" width="56" alt=""><p>Открывайте ссылки в переписке, пересылайте сразу в несколько чатов и отправляйте одноразовые фото. В настройках появились конструктор тем, каталог каналов и сервисы NEX.</p></div><div class="install-note"><strong>Как переустановить NEX на iPhone</strong><p>Если с экрана «Домой» запускается старая версия, сохраните черновики и проверьте, что помните пароль. После переустановки может потребоваться вход.</p><ol><li>Зажмите значок NEX и удалите веб‑приложение с экрана «Домой».</li><li>Откройте <a href="'+REDIRECT+'" target="_blank" rel="noopener">NEX в Safari</a> и нажмите «Поделиться».</li><li>Выберите «На экран Домой» → «Добавить». Откройте NEX с нового значка.</li></ol></div><label class="release-stop"><input type="checkbox">Больше не показывать</label><button class="form-primary">Понятно</button>');
+ const dlg=popup('Вышла новая версия NEX '+v,'<div class="release-info"><img src="./icons/news.svg?v=180" width="56" alt=""><p>В «Сервисах NEX» можно открыть запись на услуги по ссылке и создать бота, который отвечает на команды, даже когда вы вышли из NEX. Для обмена контактом покажите QR из Nearby и подтвердите запрос.</p></div><div class="install-note"><strong>Как переустановить NEX на iPhone</strong><p>Если с экрана «Домой» запускается старая версия, сохраните черновики и проверьте, что помните пароль. После переустановки может потребоваться вход.</p><ol><li>Зажмите значок NEX и удалите веб‑приложение с экрана «Домой».</li><li>Откройте <a href="'+REDIRECT+'" target="_blank" rel="noopener">NEX в Safari</a> и нажмите «Поделиться».</li><li>Выберите «На экран Домой» → «Добавить». Откройте NEX с нового значка.</li></ol></div><label class="release-stop"><input type="checkbox">Больше не показывать</label><button class="form-primary">Понятно</button>');
  dlg.classList.add('release-news');
  dlg.querySelector('.dismiss').hidden=true;
  dlg.oncancel=e=>e.preventDefault();
@@ -1849,7 +1875,7 @@ function officialEditor(id=null){
  if(!canPublish())return;
  const post=id?posts.find(p=>p.id===String(id)):null;
  if(id&&!post)return;
- modal(post?'Редактировать публикацию':'Новая публикация','<div class="official-publish-as"><img src="./icons/news.svg?v=170" alt=""><span><strong>NEX NEWS '+badge('Официальный канал NEX')+'</strong><small>Публикация от имени канала</small></span></div><form id="nex-official-post">'+(post?'<input type="hidden" name="record_id" value="'+esc(post.id)+'">':'')+'<label class="form-field">Заголовок <small>необязательно</small><input type="text" name="title" maxlength="120" placeholder="Например, обновление NEX" value="'+esc(post?.title||'')+'"></label><button type="button" class="pick-cover" data-photo-for="official">'+sym('image')+' Добавить фото</button><div class="album-preview"></div><label class="form-field">Текст публикации<textarea name="body" rows="6" maxlength="12000" placeholder="Расскажите о новостях…">'+esc(post?.body||'')+'</textarea></label><p class="auth-note">Запись увидят все зарегистрированные пользователи мессенджера.</p>'+submit(post?'Сохранить изменения':'Опубликовать')+'</form>'+alt('close','Отмена'));
+ modal(post?'Редактировать публикацию':'Новая публикация','<div class="official-publish-as"><img src="./icons/news.svg?v=180" alt=""><span><strong>NEX NEWS '+badge('Официальный канал NEX')+'</strong><small>Публикация от имени канала</small></span></div><form id="nex-official-post">'+(post?'<input type="hidden" name="record_id" value="'+esc(post.id)+'">':'')+'<label class="form-field">Заголовок <small>необязательно</small><input type="text" name="title" maxlength="120" placeholder="Например, обновление NEX" value="'+esc(post?.title||'')+'"></label><button type="button" class="pick-cover" data-photo-for="official">'+sym('image')+' Добавить фото</button><div class="album-preview"></div><label class="form-field">Текст публикации<textarea name="body" rows="6" maxlength="12000" placeholder="Расскажите о новостях…">'+esc(post?.body||'')+'</textarea></label><p class="auth-note">Запись увидят все зарегистрированные пользователи мессенджера.</p>'+submit(post?'Сохранить изменения':'Опубликовать')+'</form>'+alt('close','Отмена'));
  albumEditor(post)
 }
 function officialDelete(id){
@@ -2536,7 +2562,7 @@ async function boot(){
  try{
   prepareConnection(KEY);
   if(!hasSessionHint()&&!location.hash&&!location.search.includes('code='))welcome();
-  const {createClient}=await import('./vendor/supabase-js.js?v=170');
+  const {createClient}=await import('./vendor/supabase-js.js?v=180');
   sb=createClient(URL_BASE,KEY,{global:{fetch:nexFetch},auth:{storageKey:'sb-gngipfezkloewlwmpqer-auth-token',storage:window.localStorage,flowType:'pkce',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
   sb.auth.onAuthStateChange((event,session)=>{
    if(event==='PASSWORD_RECOVERY'){recovering=true;setTimeout(()=>syncSession(session),0);return}
@@ -2575,7 +2601,7 @@ document.addEventListener('click',async e=>{
    case'account':account();break;
    case'log':await callLog();break;
    case'contacts-control':await contactsControl();break;
-   case'services17':services({sb,user,plus,openTarget,send:sendDirect,people:()=>chats.filter(x=>!hiddenChat(user.id,x.person.id)).map(x=>x.person)});break;
+   case'services17':services(serviceContext());break;
    case'theme17':themeEditor(marks);break;
    case'channels17':channelDirectory();break;
    case'vault17':vault();break;

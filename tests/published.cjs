@@ -24,7 +24,7 @@ module.exports=async function checkPages(browser){
   await page.waitForSelector('[data-nex=login]',{state:'visible',timeout:3000});
   console.log('Published sign-in and signup visible, service and news separate');
   const release=version.replaceAll('.','').replace(/^0/,'');
-  const files=['apps.js','effects.js','studio.js','meeting.js','extend.css','chat.css','privacy.js','location.js','index.html','personal.js','news.js','history.js','network.js','pulse.js','calls.js','relay.js','app.js','messenger.js','flow.css','flow.js','extras.js','speech.js','capture.js','sw.js'];
+  const files=['workspace.js','workspace.css','apps.js','effects.js','studio.js','meeting.js','extend.css','chat.css','privacy.js','location.js','index.html','personal.js','news.js','history.js','network.js','pulse.js','calls.js','relay.js','app.js','messenger.js','flow.css','flow.js','extras.js','speech.js','capture.js','sw.js'];
   for(const name of files){
    const url=name==='index.html'?root:root+name+(name==='sw.js'?'':'?v='+release);
    const asset=await page.request.get(url,{timeout:15000});
@@ -46,7 +46,7 @@ module.exports=async function checkPages(browser){
    return (await cache.match('./personal.js?v='+v))?.text()
   },release);
   assert.equal(offlinePersonal,fs.readFileSync('personal.js','utf8'),'Offline personal chats module');
-  for(const name of ['privacy.js','location.js','chat.css','messenger.js','flow.js','studio.js','effects.js','apps.js','extend.css','meeting.js']){
+  for(const name of ['workspace.js','workspace.css','privacy.js','location.js','chat.css','messenger.js','flow.js','studio.js','effects.js','apps.js','extend.css','meeting.js']){
    const content=await page.evaluate(async ({version,name})=>{
     const cache=await caches.open('nex-shell-v'+version);
     return (await cache.match('./'+name+'?v='+version))?.text()

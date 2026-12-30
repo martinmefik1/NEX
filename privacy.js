@@ -1,5 +1,5 @@
-import {popup,line} from './pulse.js?v=170';
-import {hint} from './capture.js?v=170';
+import {popup,line} from './pulse.js?v=180';
+import {hint} from './capture.js?v=180';
 
 const key='nex.local.pin.1';
 const read=()=>{try{return JSON.parse(localStorage.getItem(key))}catch{return null}};
@@ -44,7 +44,9 @@ export function lock(){
  }
 }
 function unlock(){
- shield?.close();shield?.remove();shield=null;delete document.documentElement.dataset.locked
+ if(!shield)return;
+ shield.close();shield.remove();shield=null;delete document.documentElement.dataset.locked;
+ window.dispatchEvent(new Event('nex:unlocked'))
 }
 export function lockSettings(){
  const exists=!!read();
